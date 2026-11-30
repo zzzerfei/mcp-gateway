@@ -1,0 +1,50 @@
+{
+  // PRODUCTION deploy config. Deployed with:
+  //   pnpm deploy:production   (builds apps/web, then wrangler deploy -c wrangler.production.jsonc)
+  //
+  // A second top-level config rather than an `env.production` block inside
+  // wrangler.jsonc: inheritance rules between env blocks are easy to get subtly
+  // wrong, and a separate file makes "what does production run with" answerable by
+  // reading one file. More duplication, far more predictable.
+  //
+  // Differs from wrangler.jsonc on purpose:
+  //   - NO E2E_SUPPORT var, so POST /api/test/reset (which truncates every
+  //     table) 404s here. test/test-support.test.ts reads this file and fails
+  //     if the var ever appears.
+  //   - its own Worker name and D1 database, so nothing done in one
+  //     environment can touch another's data.
+  //
+  // Everything else must stay in step with wrangler.jsonc.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mcp-gateway-api",
+  "main": "src/index.ts",
+  // Keep in step with wrangler.jsonc — see the note there about nodejs_compat.
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Custom domain: uncomment once the zone is in YOUR Cloudflare account.
+  // custom_domain (not a route) because the hostname serves this Worker only,
+  // and wrangler then manages its DNS record. Declared here rather than in the
+  // dashboard so which Worker owns the hostname is reviewable in code.
+  // "routes": [{ "pattern": "<your-domain>", "custom_domain": true }],
+  //
+  // <name>.<subdomain>.workers.dev — works before any custom domain exists, and
+  // wrangler warns on every deploy when this is left unstated.
+  "workers_dev": true,
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mcp-gateway-db",
+      // Replace with the id that `wrangler d1 create app-db` prints.
+      "database_id": "REPLACE_ME_AFTER_D1_CREATE"
+    }
+  ],
+  // Workers Logs: console output and uncaught exceptions become queryable in
+  // the dashboard (Workers & Pages → app-api → Observability). See
+  // project-guide/operations.md.
+  "observability": { "enabled": true }
+}

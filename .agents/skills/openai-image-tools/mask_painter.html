@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mask Painter</title>
+    <style>
+      :root {
+        --bg: #f4efe7;
+        --panel: rgba(255, 252, 247, 0.92);
+        --line: rgba(87, 61, 37, 0.16);
+        --ink: #241a14;
+        --muted: #69584a;
+        --accent: #c04f2d;
+        --accent-strong: #933816;
+        --shadow: 0 24px 80px rgba(54, 34, 17, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Avenir Next", "Segoe UI", sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top left, rgba(255, 255, 255, 0.65), transparent 34%),
+          linear-gradient(180deg, #fbf7f1 0%, #f2ebde 48%, #ede3d5 100%);
+      }
+
+      .shell {
+        width: min(1320px, calc(100vw - 32px));
+        margin: 20px auto;
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 28px;
+        background: var(--panel);
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(18px);
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+
+      .intro h1 {
+        margin: 0 0 10px;
+        font-size: clamp(30px, 5vw, 56px);
+        line-height: 0.95;
+        letter-spacing: -0.04em;
+      }
+
+      .intro p {
+        margin: 0 0 10px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.64);
+      }
+
+      .group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 18px;
+        background: rgba(255, 247, 238, 0.9);
+        border: 1px solid rgba(192, 79, 45, 0.12);
+      }
+
+      .group-title {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .pill,
+      button,
+      input[type="file"]::file-selector-button {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 16px;
+        font: inherit;
+        font-weight: 700;
+        color: var(--ink);
+        background: #ffffff;
+        cursor: pointer;
+        transition: transform 160ms ease, background 160ms ease, color 160ms ease;
+      }
+
+      button:hover,
+      .pill:hover,
+      input[type="file"]::file-selector-button:hover {
+        transform: translateY(-1px);
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+        transform: none;
+      }
+
+      .pill.active {
+        background: var(--accent);
+        color: #fff8f4;
+      }
+
+      .primary {
+        background: var(--accent);
+        color: #fff8f4;
+      }
+
+      .secondary {
+        background: rgba(36, 26, 20, 0.08);
+      }
+
+      .danger {
+        background: rgba(192, 79, 45, 0.12);
+        color: var(--accent-strong);
+      }
+
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 16px 0 0;
+      }
+
+      .meta-card {
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.7);
+        border: 1px solid var(--line);
+      }
+
+      .meta-card strong {
+        display: block;
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+
+      .workspace {
+        margin-top: 22px;
+        border-radius: 26px;
+        padding: 18px;
+        border: 1px solid var(--line);
+        background:
+          linear-gradient(135deg, rgba(255, 255, 255, 0.65), rgba(248, 238, 225, 0.8)),
+          repeating-linear-gradient(
+            45deg,
+            rgba(111, 84, 57, 0.045) 0,
+            rgba(111, 84, 57, 0.045) 12px,
+            transparent 12px,
+            transparent 24px
+          );
+      }
+
+      .canvas-frame {
+        display: grid;
+        place-items: center;
+        min-height: 360px;
+        border-radius: 22px;
+        overflow: auto;
+        background: rgba(255, 252, 248, 0.9);
+        border: 1px solid rgba(87, 61, 37, 0.12);
+      }
+
+      .canvas-stack {
+        position: relative;
+        display: inline-block;
+        max-width: 100%;
+      }
+
+      .canvas-stack img,
+      .canvas-stack canvas {
+        display: block;
+        max-width: min(100%, 1040px);
+        max-height: 72vh;
+        height: auto;
+      }
+
+      .canvas-stack canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      #paintCanvas {
+        touch-action: none;
+        cursor: crosshair;
+      }
+
+      .empty {
+        display: grid;
+        place-items: center;
+        gap: 10px;
+        width: min(720px, 100%);
+        padding: 72px 24px;
+        text-align: center;
+        color: var(--muted);
+      }
+
+      .empty strong {
+        font-size: 20px;
+        color: var(--ink);
+      }
+
+      .status {
+        margin-top: 16px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.72);
+        border: 1px solid var(--line);
+        color: var(--muted);
+        min-height: 52px;
+      }
+
+      .status[data-kind="error"] {
+        color: #8c2f1c;
+        border-color: rgba(140, 47, 28, 0.22);
+        background: rgba(255, 241, 237, 0.9);
+      }
+
+      .status[data-kind="success"] {
+        color: #245b34;
+        border-color: rgba(36, 91, 52, 0.22);
+        background: rgba(242, 255, 246, 0.92);
+      }
+
+      .range-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .range-wrap input {
+        width: 140px;
+      }
+
+      @media (max-width: 900px) {
+        .shell {
+          width: calc(100vw - 20px);
+          margin: 10px auto;
+          padding: 16px;
+          border-radius: 20px;
+        }
+
+        .hero {
+          grid-template-columns: 1fr;
+        }
+
+        .canvas-frame {
+          min-height: 280px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <div class="intro">
+          <h1>Mask Painter</h1>
+          <p>
+            Upload a source image, paint the editable region, then copy or download a
+            same-size PNG mask for <code>mask_edit_image.py</code>.
+          </p>
+          <p>
+            Painted areas become transparent in the exported mask. Everything else stays
+            opaque black.
+          </p>
+        </div>
+
+        <div class="tools">
+          <div class="group">
+            <span class="group-title">Image</span>
+            <input id="fileInput" type="file" accept="image/*" />
+          </div>
+
+          <div class="group">
+            <span class="group-title">Tool</span>
+            <button id="brushButton" class="pill active" type="button">Brush</button>
+            <button id="eraserButton" class="pill" type="button">Eraser</button>
+          </div>
+
+          <div class="group">
+            <span class="group-title">Brush Size</span>
+            <label class="range-wrap">
+              <input id="brushSize" type="range" min="4" max="160" step="1" value="36" />
+              <span id="brushSizeValue">36 px</span>
+            </label>
+          </div>
+
+          <div class="group">
+            <span class="group-title">History</span>
+            <button id="undoButton" class="secondary" type="button" disabled>Undo</button>
+            <button id="clearButton" class="danger" type="button" disabled>Clear</button>
+          </div>
+
+          <div class="group">
+            <span class="group-title">Export</span>
+            <button id="copyButton" class="primary" type="button" disabled>Copy Mask</button>
+            <button id="downloadButton" class="secondary" type="button" disabled>
+              Download Mask
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="meta">
+        <div class="meta-card">
+          <strong>Source Size</strong>
+          <span id="dimensions">No image loaded</span>
+        </div>
+        <div class="meta-card">
+          <strong>Mask Rule</strong>
+          <span>Transparent = edit, black = preserve</span>
+        </div>
+      </div>
+
+      <section class="workspace">
+        <div class="canvas-frame">
+          <div id="emptyState" class="empty">
+            <strong>Drop in a source image to start painting</strong>
+            <span>The overlay shows editable areas in red. Export keeps only alpha + black.</span>
+          </div>
+
+          <div id="canvasStack" class="canvas-stack" hidden>
+            <img id="sourceImage" alt="Source preview" />
+            <canvas id="previewCanvas"></canvas>
+            <canvas id="paintCanvas"></canvas>
+          </div>
+        </div>
+
+        <div id="status" class="status" data-kind="idle">
+          Load a source image to enable painting and mask export.
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const fileInput = document.getElementById("fileInput");
+      const brushButton = document.getElementById("brushButton");
+      const eraserButton = document.getElementById("eraserButton");
+      const brushSizeInput = document.getElementById("brushSize");
+      const brushSizeValue = document.getElementById("brushSizeValue");
+      const undoButton = document.getElementById("undoButton");
+      const clearButton = document.getElementById("clearButton");
+      const copyButton = document.getElementById("copyButton");
+      const downloadButton = document.getElementById("downloadButton");
+      const dimensions = document.getElementById("dimensions");
+      const sourceImage = document.getElementById("sourceImage");
+      const previewCanvas = document.getElementById("previewCanvas");
+      const paintCanvas = document.getElementById("paintCanvas");
+      const canvasStack = document.getElementById("canvasStack");
+      const emptyState = document.getElementById("emptyState");
+      const statusBox = document.getElementById("status");
+
+      const previewCtx = previewCanvas.getContext("2d");
+      const maskCanvas = document.createElement("canvas");
+      const maskCtx = maskCanvas.getContext("2d");
+      const history = [];
+      const HISTORY_LIMIT = 20;
+
+      let currentTool = "brush";
+      let isDrawing = false;
+      let lastPoint = null;
+      let sourceFileName = "mask-source";
+
+      function setStatus(message, kind = "idle") {
+        statusBox.textContent = message;
+        statusBox.dataset.kind = kind;
+      }
+
+      function setTool(tool) {
+        currentTool = tool;
+        brushButton.classList.toggle("active", tool === "brush");
+        eraserButton.classList.toggle("active", tool === "eraser");
+        paintCanvas.style.cursor = tool === "brush" ? "crosshair" : "cell";
+      }
+
+      function updateBrushSizeLabel() {
+        brushSizeValue.textContent = `${brushSizeInput.value} px`;
+      }
+
+      function hasImageLoaded() {
+        return Boolean(sourceImage.src);
+      }
+
+      function setControlsEnabled(enabled) {
+        undoButton.disabled = !enabled || history.length === 0;
+        clearButton.disabled = !enabled;
+        copyButton.disabled = !enabled;
+        downloadButton.disabled = !enabled;
+      }
+
+      function pushHistory() {
+        if (!hasImageLoaded()) {
+          return;
+        }
+
+        history.push({
+          mask: maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height),
+          preview: previewCtx.getImageData(0, 0, previewCanvas.width, previewCanvas.height),
+        });
+
+        if (history.length > HISTORY_LIMIT) {
+          history.shift();
+        }
+
+        setControlsEnabled(true);
+      }
+
+      function restoreSnapshot(snapshot) {
+        maskCtx.putImageData(snapshot.mask, 0, 0);
+        previewCtx.putImageData(snapshot.preview, 0, 0);
+      }
+
+      function resetMaskCanvases(width, height) {
+        maskCanvas.width = width;
+        maskCanvas.height = height;
+        previewCanvas.width = width;
+        previewCanvas.height = height;
+        paintCanvas.width = width;
+        paintCanvas.height = height;
+
+        maskCtx.clearRect(0, 0, width, height);
+        maskCtx.fillStyle = "#000000";
+        maskCtx.fillRect(0, 0, width, height);
+        previewCtx.clearRect(0, 0, width, height);
+
+        const paintCtx = paintCanvas.getContext("2d");
+        paintCtx.clearRect(0, 0, width, height);
+      }
+
+      function getPaintContext() {
+        return paintCanvas.getContext("2d");
+      }
+
+      function applyStroke(fromPoint, toPoint) {
+        const brushSize = Number(brushSizeInput.value);
+        const paintCtx = getPaintContext();
+        paintCtx.clearRect(0, 0, paintCanvas.width, paintCanvas.height);
+
+        for (const ctx of [maskCtx, previewCtx]) {
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.lineWidth = brushSize;
+          ctx.beginPath();
+          ctx.moveTo(fromPoint.x, fromPoint.y);
+          ctx.lineTo(toPoint.x, toPoint.y);
+        }
+
+        if (currentTool === "brush") {
+          maskCtx.globalCompositeOperation = "destination-out";
+          maskCtx.strokeStyle = "rgba(0,0,0,1)";
+          previewCtx.globalCompositeOperation = "source-over";
+          previewCtx.strokeStyle = "rgba(255, 65, 54, 0.44)";
+        } else {
+          maskCtx.globalCompositeOperation = "source-over";
+          maskCtx.strokeStyle = "#000000";
+          previewCtx.globalCompositeOperation = "destination-out";
+          previewCtx.strokeStyle = "rgba(0,0,0,1)";
+        }
+
+        maskCtx.stroke();
+        previewCtx.stroke();
+        maskCtx.globalCompositeOperation = "source-over";
+        previewCtx.globalCompositeOperation = "source-over";
+      }
+
+      function getCanvasPoint(event) {
+        const rect = paintCanvas.getBoundingClientRect();
+        return {
+          x: ((event.clientX - rect.left) * paintCanvas.width) / rect.width,
+          y: ((event.clientY - rect.top) * paintCanvas.height) / rect.height,
+        };
+      }
+
+      function beginDrawing(event) {
+        if (!hasImageLoaded()) {
+          return;
+        }
+
+        event.preventDefault();
+        paintCanvas.setPointerCapture(event.pointerId);
+        pushHistory();
+        isDrawing = true;
+        lastPoint = getCanvasPoint(event);
+        applyStroke(lastPoint, lastPoint);
+      }
+
+      function draw(event) {
+        if (!isDrawing) {
+          return;
+        }
+
+        event.preventDefault();
+        const point = getCanvasPoint(event);
+        applyStroke(lastPoint, point);
+        lastPoint = point;
+      }
+
+      function endDrawing(event) {
+        if (event && paintCanvas.hasPointerCapture(event.pointerId)) {
+          paintCanvas.releasePointerCapture(event.pointerId);
+        }
+
+        isDrawing = false;
+        lastPoint = null;
+        getPaintContext().clearRect(0, 0, paintCanvas.width, paintCanvas.height);
+        setControlsEnabled(true);
+      }
+
+      function getMaskBlob() {
+        return new Promise((resolve, reject) => {
+          maskCanvas.toBlob((blob) => {
+            if (!blob) {
+              reject(new Error("Failed to create PNG blob."));
+              return;
+            }
+
+            resolve(blob);
+          }, "image/png");
+        });
+      }
+
+      async function copyMask() {
+        if (!hasImageLoaded()) {
+          return;
+        }
+
+        try {
+          if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
+            throw new Error("This browser cannot write PNG images to the clipboard.");
+          }
+
+          const blob = await getMaskBlob();
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          setStatus("Mask copied to the clipboard as a PNG image.", "success");
+        } catch (error) {
+          setStatus(
+            `Copy failed: ${error.message} Use Download Mask instead or open this page from a local server.`,
+            "error"
+          );
+        }
+      }
+
+      async function downloadMask() {
+        if (!hasImageLoaded()) {
+          return;
+        }
+
+        try {
+          const blob = await getMaskBlob();
+          const link = document.createElement("a");
+          const url = URL.createObjectURL(blob);
+          const stem = sourceFileName.replace(/\.[^.]+$/, "") || "mask-source";
+
+          link.href = url;
+          link.download = `${stem}-mask.png`;
+          link.click();
+          URL.revokeObjectURL(url);
+          setStatus("Mask downloaded as a same-size PNG file.", "success");
+        } catch (error) {
+          setStatus(`Download failed: ${error.message}`, "error");
+        }
+      }
+
+      function undo() {
+        if (history.length === 0) {
+          return;
+        }
+
+        const snapshot = history.pop();
+        restoreSnapshot(snapshot);
+        setControlsEnabled(true);
+        setStatus("Reverted the last mask change.", "success");
+      }
+
+      function clearMask() {
+        if (!hasImageLoaded()) {
+          return;
+        }
+
+        const confirmed = window.confirm("Clear the current painted mask?");
+        if (!confirmed) {
+          return;
+        }
+
+        pushHistory();
+        resetMaskCanvases(maskCanvas.width, maskCanvas.height);
+        setStatus("Mask cleared. The exported PNG is fully opaque black again.", "success");
+      }
+
+      function loadImage(file) {
+        const reader = new FileReader();
+        sourceFileName = file.name || "mask-source";
+
+        reader.onload = () => {
+          const image = new Image();
+          image.onload = () => {
+            sourceImage.src = image.src;
+            sourceImage.width = image.width;
+            sourceImage.height = image.height;
+            resetMaskCanvases(image.width, image.height);
+            history.length = 0;
+            dimensions.textContent = `${image.width} × ${image.height}px`;
+            emptyState.hidden = true;
+            canvasStack.hidden = false;
+            setControlsEnabled(true);
+            setStatus(
+              "Image loaded. Paint the region you want the model to edit, then copy or download the mask.",
+              "success"
+            );
+          };
+
+          image.onerror = () => {
+            setStatus("Could not decode the selected image.", "error");
+          };
+
+          image.src = reader.result;
+        };
+
+        reader.onerror = () => {
+          setStatus("Could not read the selected image file.", "error");
+        };
+
+        reader.readAsDataURL(file);
+      }
+
+      fileInput.addEventListener("change", (event) => {
+        const [file] = event.target.files;
+        if (!file) {
+          return;
+        }
+
+        loadImage(file);
+      });
+
+      brushButton.addEventListener("click", () => setTool("brush"));
+      eraserButton.addEventListener("click", () => setTool("eraser"));
+      brushSizeInput.addEventListener("input", updateBrushSizeLabel);
+      undoButton.addEventListener("click", undo);
+      clearButton.addEventListener("click", clearMask);
+      copyButton.addEventListener("click", copyMask);
+      downloadButton.addEventListener("click", downloadMask);
+
+      paintCanvas.addEventListener("pointerdown", beginDrawing);
+      paintCanvas.addEventListener("pointermove", draw);
+      window.addEventListener("pointerup", endDrawing);
+      window.addEventListener("pointercancel", endDrawing);
+
+      updateBrushSizeLabel();
+      setControlsEnabled(false);
+      setTool("brush");
+    </script>
+  </body>
+</html>

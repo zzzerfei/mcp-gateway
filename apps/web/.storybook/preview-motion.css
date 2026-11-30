@@ -1,0 +1,13 @@
+/* Test/preview only: kill animation so interaction tests cannot race a
+   transition. Imported by preview.tsx, which the Vitest storybook project
+   loads too — so `pnpm test:stories` runs with animation disabled for the
+   same reason Playwright does. */
+*,
+*::before,
+*::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}

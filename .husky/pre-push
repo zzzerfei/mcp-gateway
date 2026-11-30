@@ -1,0 +1,4 @@
+# Typecheck before it reaches anyone else. Deliberately NOT the full test suite:
+# a pre-push hook that takes two minutes gets bypassed with --no-verify, and a
+# hook people routinely skip protects nothing.
+pnpm typecheck

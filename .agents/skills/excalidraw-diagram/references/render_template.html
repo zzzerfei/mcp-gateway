@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #ffffff; overflow: hidden; }
+    #root { display: inline-block; }
+    #root svg { display: block; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="module">
+    // Pinned deliberately. The unpinned "@excalidraw/excalidraw?bundle" resolves
+    // to 0.18.1, whose bundle imports
+    //   /@braintree/sanitize-url@6.0.2/es2022/dist/constants.mjs
+    // which esm.sh answers with 404 — so the module never finishes loading,
+    // window.__moduleReady never flips, and EVERY render times out after 30s
+    // with no indication of the cause. 0.17.6 loads but does not export
+    // exportToSvg. 0.18.0 loads cleanly and exports it; verified rendering a
+    // real pulled canvas to PNG.
+    //
+    // If renders start timing out again, check this URL's sub-imports first:
+    //   curl -s 'https://esm.sh/@excalidraw/excalidraw@0.18.0?bundle' \
+    //     | grep -oE '"/[^"]+\.mjs"'
+    // and confirm each one still returns 200.
+    import { exportToSvg } from "https://esm.sh/@excalidraw/excalidraw@0.18.0?bundle";
+
+    window.renderDiagram = async function(jsonData) {
+      try {
+        const data = typeof jsonData === "string" ? JSON.parse(jsonData) : jsonData;
+        const elements = data.elements || [];
+        const appState = data.appState || {};
+        const files = data.files || {};
+
+        // Force white background in appState
+        appState.viewBackgroundColor = appState.viewBackgroundColor || "#ffffff";
+        appState.exportWithDarkMode = false;
+
+        const svg = await exportToSvg({
+          elements: elements,
+          appState: {
+            ...appState,
+            exportBackground: true,
+          },
+          files: files,
+        });
+
+        // Clear any previous render
+        const root = document.getElementById("root");
+        root.innerHTML = "";
+        root.appendChild(svg);
+
+        window.__renderComplete = true;
+        window.__renderError = null;
+        return { success: true, width: svg.getAttribute("width"), height: svg.getAttribute("height") };
+      } catch (err) {
+        window.__renderComplete = true;
+        window.__renderError = err.message;
+        return { success: false, error: err.message };
+      }
+    };
+
+    // Signal that the module is loaded and ready
+    window.__moduleReady = true;
+  </script>
+</body>
+</html>

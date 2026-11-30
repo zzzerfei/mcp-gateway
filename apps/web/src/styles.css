@@ -1,0 +1,229 @@
+@import "tailwindcss";
+/* Enter/exit keyframe utilities (animate-in, fade-in, slide-in-from-*).
+   Tailwind 4 ships no such utilities of its own, and the older
+   `tailwindcss-animate` plugin targets Tailwind 3's JS config, which v4 dropped. */
+@import "tw-animate-css";
+
+/* Design tokens. Tailwind v4 reads @theme and generates utilities from it, so
+   `--color-primary-6` becomes `bg-primary-6`, `text-primary-6`, etc.
+   Numeric spacing (`p-4`, `gap-3`) is unaffected: it derives from Tailwind's own
+   `--spacing` base, so the named `--spacing-*` tokens below only ADD `p-md`-style
+   utilities rather than replacing the numeric scale.
+
+   DO NOT EDIT the generated block by hand. DESIGN.md is the source of truth —
+   change it there and run `pnpm tokens`. `pnpm tokens:check` (part of
+   `pnpm test:all`) fails the build if the two drift apart. */
+@theme {
+  /* >>> generated from DESIGN.md — run `pnpm tokens` after editing it */
+  --color-primary-6: var(--tk-primary-6);
+  --color-primary-5: var(--tk-primary-5);
+  --color-primary-7: var(--tk-primary-7);
+  --color-primary-1: var(--tk-primary-1);
+  --color-secondary-6: var(--tk-secondary-6);
+  --color-secondary-5: var(--tk-secondary-5);
+  --color-secondary-7: var(--tk-secondary-7);
+  --color-secondary-1: var(--tk-secondary-1);
+  --color-neutral-bg-layout: var(--tk-neutral-bg-layout);
+  --color-neutral-bg-container: var(--tk-neutral-bg-container);
+  --color-neutral-bg-elevated: var(--tk-neutral-bg-elevated);
+  --color-neutral-border: var(--tk-neutral-border);
+  --color-neutral-divider: var(--tk-neutral-divider);
+  --color-neutral-text-primary: var(--tk-neutral-text-primary);
+  --color-neutral-text-secondary: var(--tk-neutral-text-secondary);
+  --color-neutral-text-tertiary: var(--tk-neutral-text-tertiary);
+  --color-neutral-text-disabled: var(--tk-neutral-text-disabled);
+  --color-status-success-1: var(--tk-status-success-1);
+  --color-status-success-6: var(--tk-status-success-6);
+  --color-status-success-7: var(--tk-status-success-7);
+  --color-status-warning-1: var(--tk-status-warning-1);
+  --color-status-warning-6: var(--tk-status-warning-6);
+  --color-status-warning-7: var(--tk-status-warning-7);
+  --color-status-error-1: var(--tk-status-error-1);
+  --color-status-error-6: var(--tk-status-error-6);
+  --color-status-error-7: var(--tk-status-error-7);
+  --color-status-info-1: var(--tk-status-info-1);
+  --color-status-info-6: var(--tk-status-info-6);
+  --color-status-info-7: var(--tk-status-info-7);
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-xxl: 48px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+  /* <<< end generated */
+
+  /* Hand-written, and deliberately outside the generated markers: the token
+     generator maps only colours, spacing and radii into @theme — DESIGN.md's
+     `typography` section describes how to combine utilities rather than new
+     ones to emit. These two override Tailwind's default stacks so `font-mono`
+     and `font-sans` mean what DESIGN.md says they mean.
+     Keep them in step with DESIGN.md's typography.font-family entries. */
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, "PingFang SC", monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+/* >>> generated theme values from DESIGN.md — do not edit by hand */
+:root {
+  --tk-primary-6: #12874F;
+  --tk-primary-5: #16A05E;
+  --tk-primary-7: #0E6B3F;
+  --tk-primary-1: #E3F6EC;
+  --tk-secondary-6: #6D46D9;
+  --tk-secondary-5: #7F5CE4;
+  --tk-secondary-7: #5A35BC;
+  --tk-secondary-1: #EFEAFC;
+  --tk-neutral-bg-layout: #F2F4F7;
+  --tk-neutral-bg-container: #FFFFFF;
+  --tk-neutral-bg-elevated: #E9EDF2;
+  --tk-neutral-border: #D2D8E0;
+  --tk-neutral-divider: #E2E6EC;
+  --tk-neutral-text-primary: #1A2029;
+  --tk-neutral-text-secondary: #4A5563;
+  --tk-neutral-text-tertiary: #6B7686;
+  --tk-neutral-text-disabled: #9AA3B0;
+  --tk-status-success-1: #E3F6EC;
+  --tk-status-success-6: #12874F;
+  --tk-status-success-7: #0E6B3F;
+  --tk-status-warning-1: #FDF3E2;
+  --tk-status-warning-6: #A9700F;
+  --tk-status-warning-7: #8A5A0B;
+  --tk-status-error-1: #FCEBEC;
+  --tk-status-error-6: #C4363B;
+  --tk-status-error-7: #A32B2F;
+  --tk-status-info-1: #E7F1FA;
+  --tk-status-info-6: #1F6FA8;
+  --tk-status-info-7: #185887;
+}
+
+/* `.dark` on <html> outranks :root, so an explicit choice beats the system
+   preference in both directions. The class is set by a blocking inline
+   script before first paint to avoid a flash — see ADR 0002. */
+:root.dark {
+  --tk-primary-6: #3DD68C;
+  --tk-primary-5: #5FE3A3;
+  --tk-primary-7: #26B873;
+  --tk-primary-1: #0E2A1E;
+  --tk-secondary-6: #A78BFA;
+  --tk-secondary-5: #BCA5FC;
+  --tk-secondary-7: #8B6AE8;
+  --tk-secondary-1: #1F1A33;
+  --tk-neutral-bg-layout: #12161C;
+  --tk-neutral-bg-container: #171C23;
+  --tk-neutral-bg-elevated: #1E242D;
+  --tk-neutral-border: #2A313C;
+  --tk-neutral-divider: #222831;
+  --tk-neutral-text-primary: #D3DAE2;
+  --tk-neutral-text-secondary: #AAB4C0;
+  --tk-neutral-text-tertiary: #8B96A5;
+  --tk-neutral-text-disabled: #586477;
+  --tk-status-success-1: #0E2A1E;
+  --tk-status-success-6: #3DD68C;
+  --tk-status-success-7: #26B873;
+  --tk-status-warning-1: #2E2410;
+  --tk-status-warning-6: #E5A13A;
+  --tk-status-warning-7: #C9861F;
+  --tk-status-error-1: #331519;
+  --tk-status-error-6: #F2555A;
+  --tk-status-error-7: #D93B41;
+  --tk-status-info-1: #0F2537;
+  --tk-status-info-6: #4EA8E8;
+  --tk-status-info-7: #3189CC;
+}
+/* <<< end generated theme values */
+
+/* Dark mode is driven by a `.dark` class on <html>, not by the media query.
+ *
+ * A media query reflects only the OS setting and cannot be overridden, so a
+ * three-way switch (light / dark / follow-system) is impossible with it. The
+ * class is written before first paint by a blocking inline script; when the
+ * stored choice is "system" that script mirrors `prefers-color-scheme` and
+ * keeps listening for changes. See ADR 0002.
+ *
+ * This variant is what makes `dark:` utilities respond to the class. Most
+ * components should not need `dark:` at all — the colour tokens already carry
+ * both values (see the generated :root / :root.dark blocks above). */
+@custom-variant dark (&:where(:root.dark, :root.dark *));
+
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+/* Monospace is the DEFAULT, not an opt-in.
+ *
+ * DESIGN.md §Do's: "等宽字体承载数据" — titles, dates, counts and the activity
+ * log all use JetBrains Mono, and prose opts OUT with `font-sans`. That is the
+ * direction the components are already written in, so without this rule the
+ * opt-out has nothing to opt out of: Tailwind's preflight leaves <body> on the
+ * browser's sans default, and every "data" surface silently renders sans while
+ * still looking plausible. The whole terminal-native character of the palette
+ * lives or dies here. */
+body {
+  font-family: var(--font-mono);
+}
+
+/* <progress> is the one control whose fill cannot be reached by a utility
+ * class: the track and the bar are vendor pseudo-elements, and each engine
+ * spells them differently. Using the native element is still right — it puts
+ * the percentage in the accessibility tree for free — so the styling is done
+ * here rather than by rebuilding the widget out of divs. */
+.progress-bar {
+  appearance: none;
+  border: none;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background-color: var(--color-neutral-bg-elevated);
+}
+
+.progress-bar::-webkit-progress-bar {
+  background-color: var(--color-neutral-bg-elevated);
+}
+
+.progress-bar::-webkit-progress-value {
+  background-color: var(--color-primary-6);
+  border-radius: var(--radius-full);
+  transition: inline-size 200ms ease-out;
+}
+
+.progress-bar::-moz-progress-bar {
+  background-color: var(--color-primary-6);
+  border-radius: var(--radius-full);
+}
+
+/* Reduced motion.
+ *
+ * Two things do NOT respect this setting on their own, so both are handled here:
+ *   1. The View Transitions API — the browser supplies a default cross-fade even
+ *      if you write no keyframes of your own, so the ::view-transition-*
+ *      pseudo-elements have to be silenced explicitly.
+ *   2. Motion — its default is `reducedMotion: "never"`. That is handled in
+ *      main.tsx via <MotionConfig reducedMotion="user">, not here.
+ *
+ * This block is also what makes the test suites deterministic: Playwright runs
+ * with reducedMotion: 'reduce', so animations are off there for the same reason
+ * they are off for a user who asked for less motion. Accessibility and test
+ * stability are the same work.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

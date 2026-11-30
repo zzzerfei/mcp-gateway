@@ -1,0 +1,55 @@
+{
+  "name": "mcp-gateway",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @app/web dev",
+    "dev:api": "pnpm ensure:assets && pnpm --filter @app/api dev",
+    "ensure:assets": "test -d apps/web/dist || pnpm --filter @app/web build",
+    "build": "pnpm -r build",
+    "deploy:staging": "pnpm --filter @app/web build && pnpm --filter @app/api deploy:staging",
+    "deploy:production": "pnpm --filter @app/web build && pnpm --filter @app/api deploy:production",
+    "db:migrate:staging": "pnpm --filter @app/api db:migrate:staging",
+    "db:migrate:production": "pnpm --filter @app/api db:migrate:production",
+    "logs:staging": "pnpm --filter @app/api logs:staging",
+    "logs:production": "pnpm --filter @app/api logs:production",
+    "versions:staging": "pnpm --filter @app/api versions:staging",
+    "versions:production": "pnpm --filter @app/api versions:production",
+    "rollback:staging": "pnpm --filter @app/api rollback:staging",
+    "rollback:production": "pnpm --filter @app/api rollback:production",
+    "storybook": "pnpm --filter @app/web storybook",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
+    "test:unit": "pnpm --filter @app/web test:unit",
+    "test:stories": "pnpm --filter @app/web test:stories",
+    "test:service": "pnpm --filter @app/api test:service",
+    "test:api": "pnpm --filter @app/api test:api",
+    "e2e:regression": "playwright test --pass-with-no-tests",
+    "test": "pnpm -r test",
+    "tokens": "tsx scripts/design-tokens.ts --write",
+    "tokens:check": "tsx scripts/design-tokens.ts --check",
+    "test:all": "pnpm lint && pnpm tokens:check && pnpm typecheck && pnpm test && pnpm test:stories && pnpm e2e:regression",
+    "e2e:boot": "tsx tests/e2e/boot.ts",
+    "db:migrate:local": "pnpm --filter @app/api db:migrate:local",
+    "db:generate": "pnpm --filter @app/api db:generate",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.8",
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^22.20.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.3.0",
+    "tsx": "^4.23.12",
+    "typescript": "^5.9.3"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": "biome check --write --no-errors-on-unmatched"
+  }
+}

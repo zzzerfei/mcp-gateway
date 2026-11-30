@@ -1,0 +1,43 @@
+{
+  // LOCAL DEV + TESTS ONLY. Never deploy this file.
+  //
+  // `wrangler dev`, the E2E stack (tests/e2e/boot.ts) and the vitest pool all
+  // read it, and they need E2E_SUPPORT below. Deploys go through
+  // wrangler.staging.jsonc / wrangler.production.jsonc (`pnpm deploy:staging` /
+  // `pnpm deploy:production`), which do not define that var. There is no
+  // `deploy` script pointing here on purpose — a bare `wrangler deploy` from
+  // apps/api would ship the reset route.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Not the production name on purpose: if this file is ever deployed by
+  // mistake it lands on a separate Worker instead of overwriting production.
+  "name": "mcp-gateway-api-local",
+  "main": "src/index.ts",
+  // Keep in step with the two deploy configs. If you raise this to 2026-08-04
+  // or later, DELETE the nodejs_compat flag below (in all three files) — from
+  // that date it is redundant and workerd refuses to start with it.
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The SPA is built by apps/web and served from here, so one origin serves
+  // both the app and /api/* — no CORS, no second deploy target.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mcp-gateway-db",
+      // Local dev and tests never contact Cloudflare: `--local` uses a
+      // file-backed D1, so this id is never read. The real ids live in the
+      // deploy configs.
+      "database_id": "REPLACE_ME_AFTER_D1_CREATE"
+    }
+  ],
+  // Enables the test-support reset route (src/routes/test-support.ts), which
+  // truncates every table. Deliberately ABSENT from both deploy configs, where
+  // the route 404s — test/test-support.test.ts reads those files and fails if
+  // either one ever gains this var.
+  "vars": { "E2E_SUPPORT": "1" },
+  "observability": { "enabled": true }
+}

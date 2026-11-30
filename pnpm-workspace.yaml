@@ -1,0 +1,18 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm v10+ does not run dependency lifecycle scripts by default. workerd and
+# esbuild genuinely need theirs: workerd's postinstall places a ~94MB binary,
+# and without it wrangler and the Workers vitest pool both fail to start.
+# Cloudflare's own scaffolding hit this (workers-sdk#13928).
+#
+# Keep these here rather than in .npmrc — pnpm 11+ silently ignores non-auth
+# .npmrc settings and replaces onlyBuiltDependencies with an allowBuilds map.
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+
+# Deliberately NOT set: shamefully-hoist / node-linker=hoisted.
+# The Workers vitest pool depends on a nested, version-split wrangler+workerd
+# tree; hoisting collapses those copies and breaks the Workers test run.
