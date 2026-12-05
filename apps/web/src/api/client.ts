@@ -42,7 +42,7 @@ function errorMessage(body: ApiError | null, status: number): string {
   return `请求失败（${status}）`;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestRaw(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(`/api${path}`, {
     ...init,
     // Same-origin cookies are the whole session; without this a cross-origin
@@ -76,13 +76,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
 
+  return res;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await requestRaw(path, init);
   // 204 has no body; returning undefined as T is correct for those callers.
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
+async function requestText(path: string, init?: RequestInit): Promise<string> {
+  return (await requestRaw(path, init)).text();
+}
+
 export const api = {
   get: <T>(path: string, init?: RequestInit) => request<T>(path, init),
+  /** For endpoints that answer with text/csv rather than JSON. */
+  text: (path: string, init?: RequestInit) => requestText(path, init),
   post: <T>(path: string, body: unknown, init?: RequestInit) =>
     request<T>(path, { ...init, method: "POST", body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown, init?: RequestInit) =>

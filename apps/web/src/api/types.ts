@@ -83,6 +83,25 @@ export interface AuditEntryDto {
   sensitive: boolean;
   redacted: boolean;
   callerIp: string | null;
+  /** Joined from the key row by the ledger query; never the secret itself. */
+  keyPrefix?: string | null;
+  keyName?: string | null;
+}
+
+/** GET /api/audit — one page plus aggregates over the whole filtered set. */
+export interface AuditPageDto {
+  items: AuditEntryDto[];
+  total: number;
+  failed: number;
+  sensitive: number;
+  page: number;
+  limit: number;
+}
+
+export interface IssuedKeyResponse {
+  /** One-time plaintext; the server stores only its SHA-256. */
+  raw: string;
+  key: ApiKeyDto;
 }
 
 /** GET /api/keys — the hash is never present. */

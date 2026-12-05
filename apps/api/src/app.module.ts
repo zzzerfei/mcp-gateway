@@ -8,6 +8,7 @@ import { DatabaseModule } from "./db/database.module.ts";
 import { ToolRegistryService } from "./gateway/registry.service.ts";
 import { GatewayRouterService } from "./gateway/router.service.ts";
 import { UpstreamManagerService } from "./gateway/upstream-manager.service.ts";
+import { AuditQueryService } from "./governance/audit-query.service.ts";
 import { AuditService } from "./governance/audit.service.ts";
 import { AuditController } from "./routes/audit.controller.ts";
 import { ChangeLogService } from "./governance/change-log.service.ts";
@@ -67,6 +68,7 @@ class ConfigModule {}
     UpstreamManagerService,
     GatewayRouterService,
     AuditService,
+    AuditQueryService,
     ChangeLogService,
     PermissionService,
     StatisticsService,

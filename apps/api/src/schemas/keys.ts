@@ -9,6 +9,12 @@ export const IssueKeySchema = z.object({
 export const RotateKeySchema = z.object({
   graceMs: z.number().int().min(0).max(86_400_000).default(0).describe("旧 Key 宽限期（毫秒）"),
 });
+// The four reasons the revoke dialog offers; "manual" keeps the endpoint
+// usable by scripts that do not pick one.
+export const RevokeKeySchema = z.object({
+  reason: z.enum(["leave", "leak", "rotate", "other", "manual"]).default("manual"),
+});
 
 export class IssueKeyDto extends createZodDto(IssueKeySchema) {}
 export class RotateKeyDto extends createZodDto(RotateKeySchema) {}
+export class RevokeKeyDto extends createZodDto(RevokeKeySchema) {}

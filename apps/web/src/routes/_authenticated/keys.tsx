@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PlaceholderPage } from "../../pages/placeholder/PlaceholderPage.tsx";
+import { KeysPage } from "../../pages/keys/index.tsx";
 
 export const Route = createFileRoute("/_authenticated/keys")({
-  component: () => (
-    <PlaceholderPage
-      title="API Key"
-      breadcrumb="ACCESS / API KEYS"
-      description="签发、轮换与吊销 mgw_live_ 密钥；明文只出现一次。"
-      batch="B4c"
-    />
-  ),
+  component: KeysRoute,
 });
+
+function KeysRoute() {
+  // The auth boundary already resolved the session; re-reading it from /me
+  // would be a second source of truth for the owner column.
+  const { session } = Route.useRouteContext();
+  return <KeysPage session={session} />;
+}
