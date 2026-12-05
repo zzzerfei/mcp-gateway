@@ -18,6 +18,8 @@ export interface AppConfig {
   testModeEmailCode: boolean;
   maxSessions: number;
   sessionIdleTimeoutS: number;
+  /** Where manual pg_dump files are written; must be a mounted volume in prod. */
+  backupDir: string;
 }
 
 function intEnv(name: string, fallback: number): number {
@@ -53,6 +55,7 @@ export function loadConfig(): AppConfig {
     testModeEmailCode: process.env.EMAIL_CODE_TEST_MODE === "1",
     maxSessions: intEnv("MGW_MAX_SESSIONS", 5000),
     sessionIdleTimeoutS: intEnv("MGW_SESSION_IDLE_TIMEOUT_S", 3600),
+    backupDir: process.env.BACKUP_DIR ?? "backups",
   };
 }
 

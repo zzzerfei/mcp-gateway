@@ -22,7 +22,9 @@
 // process holding it (testing.md explains why).
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASE_URL, MOCK_PORT, SLOT, VITE_PORT, WORKER_PORT, WORKER_URL } from "./ports.ts";
@@ -159,6 +161,10 @@ export async function bootStack(): Promise<Stack> {
 
   const children: ChildProcess[] = [];
   let postgres: EphemeralPostgres | undefined;
+  // Manual backups write real pg_dump archives. They must never land in the
+  // checkout (and .gitignore is not ours to edit); the temp dir lives with the
+  // throwaway database.
+  const backupDir = mkdtempSync(join(tmpdir(), `mgw-backups-${SLOT}-`));
 
   const stop = async (): Promise<void> => {
     for (const child of children) child.kill("SIGTERM");
@@ -166,6 +172,12 @@ export async function bootStack(): Promise<Stack> {
     // stopping Postgres and before a subsequent boot checks the ports.
     await new Promise((r) => setTimeout(r, 500));
     postgres?.stop();
+    try {
+      rmSync(backupDir, { recursive: true, force: true });
+    } catch {
+      // A still-running pg_dump can hold the file on some platforms; the OS
+      // reclaims the temp directory.
+    }
   };
 
   try {
@@ -211,6 +223,7 @@ export async function bootStack(): Promise<Stack> {
         EMAIL_CODE_TEST_MODE: "1",
         PUBLIC_ORIGIN: BASE_URL,
         ALLOWED_ORIGINS: BASE_URL,
+        BACKUP_DIR: backupDir,
       }),
     );
 

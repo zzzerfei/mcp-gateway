@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { BreakerEventRecord } from "../domain.ts";
+import type { BreakerEventPage, BreakerEventQuery, BreakerEventRecord } from "../domain.ts";
 import { GovernanceRepository } from "../repositories/governance-repository.ts";
 
 export interface BreakerTransition {
@@ -22,7 +22,19 @@ export class BreakerEventsService {
     });
   }
 
-  list(limit = 50): Promise<BreakerEventRecord[]> {
-    return this.repo.listBreakerEvents(limit);
+  /**
+   * List and count share one filter object, so the pager's total can never
+   * describe a different set than the rows on screen.
+   */
+  async list(query: BreakerEventQuery): Promise<BreakerEventPage> {
+    const [items, total] = await Promise.all([
+      this.repo.listBreakerEvents(query),
+      this.repo.countBreakerEvents(query.filters),
+    ]);
+    return { items, total, page: query.page, limit: query.limit };
+  }
+
+  latestByUpstream(): Promise<Map<string, BreakerEventRecord>> {
+    return this.repo.latestBreakerEvents();
   }
 }

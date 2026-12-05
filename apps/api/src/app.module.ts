@@ -11,6 +11,9 @@ import { UpstreamManagerService } from "./gateway/upstream-manager.service.ts";
 import { AuditQueryService } from "./governance/audit-query.service.ts";
 import { AuditService } from "./governance/audit.service.ts";
 import { AuditController } from "./routes/audit.controller.ts";
+import { BackupService } from "./governance/backup.service.ts";
+import { BackupsController } from "./routes/backups.controller.ts";
+import { BreakerController } from "./routes/breaker.controller.ts";
 import { ChangeLogService } from "./governance/change-log.service.ts";
 import { PermissionController } from "./routes/permission.controller.ts";
 import { PermissionService } from "./governance/permission.service.ts";
@@ -25,6 +28,7 @@ import { RateLimitService } from "./governance/ratelimit.service.ts";
 import { InMemoryGovernanceState } from "./governance/state.ts";
 import { GOVERNANCE_STATE } from "./governance/tokens.ts";
 import { AuditRepository } from "./repositories/audit-repository.ts";
+import { BackupRepository } from "./repositories/backup-repository.ts";
 import { GovernanceRepository } from "./repositories/governance-repository.ts";
 import { HealthRepository } from "./repositories/health-repository.ts";
 import { IdentityRepository } from "./repositories/identity-repository.ts";
@@ -51,6 +55,8 @@ class ConfigModule {}
     AdminController,
     PermissionController,
     AuditController,
+    BreakerController,
+    BackupsController,
     StatsController,
     SettingsController,
     McpController,
@@ -60,6 +66,7 @@ class ConfigModule {}
     RegistryRepository,
     AuditRepository,
     GovernanceRepository,
+    BackupRepository,
     HealthRepository,
     AuthService,
     ApiKeyService,
@@ -76,6 +83,7 @@ class ConfigModule {}
     RateLimitService,
     BreakerService,
     BreakerEventsService,
+    BackupService,
     MetricsService,
     ApiKeyGuard,
     JwtGuard,
