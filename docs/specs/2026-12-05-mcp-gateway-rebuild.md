@@ -264,6 +264,8 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 **批次 4：六个治理核心页 + 登录 + 对接层**
 
 - Goal：拼出 Dashboard / Upstreams / Tools / Permissions / Keys / Audit 六页与登录，使 BOT-1～BOT-5 全绿。
+- 执行拆分：**B4a** 基础设施（API client / auth / router / AppShell）+ 登录 + Dashboard + e2e/test:all 修复；**B4b** Upstreams / Tools / Permissions；**B4c** Keys / Audit + BOT-1～BOT-5 回归。
+- 前置修复（B4a）：根 `test:all` 加回 `e2e:regression`；Playwright 端口从 8830 挪开（CanvasAgents 占用）；解决 `routeTree.gen.ts` 的 clean checkout 生成策略。否则后续验收不成立。
 - 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；B1/B2 交接的 OpenAPI 契约；B3c 交接的组件库；Dec 5 spec 的多用户鉴权模型（登录页以本 spec 为准，不照旧线框的 Admin Token）。
 - 验收标准：AC-17、AC-20；BOT-1～BOT-5；AC-UI-2～AC-UI-5。
 - 交接物：六个核心页 + 登录 + 对接层 + e2e 用例 + UI 还原度走查结论。
