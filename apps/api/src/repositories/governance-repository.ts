@@ -3,6 +3,8 @@ import { and, desc, eq, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
 import { DATABASE, type Database } from "../db/database.module.ts";
 import { changeLogs, circuitBreakerEvents } from "../db/schema.ts";
 import type {
+  BreakerEventQuery,
+  BreakerEventQueryFilters,
   BreakerEventRecord,
   ChangeQuery,
   ChangeQueryFilters,
@@ -24,19 +26,57 @@ export class GovernanceRepository {
     });
   }
 
-  async listBreakerEvents(limit = 50): Promise<BreakerEventRecord[]> {
+  async listBreakerEvents(query: BreakerEventQuery): Promise<BreakerEventRecord[]> {
     const rows = await this.db
       .select()
       .from(circuitBreakerEvents)
-      .orderBy(desc(circuitBreakerEvents.id))
-      .limit(limit);
-    return rows.map((row) => ({
-      ts: row.ts,
-      upstream: row.upstream,
-      from: row.fromState,
-      to: row.toState,
-      reason: row.reason,
-    }));
+      .where(breakerConditions(query.filters))
+      .orderBy(desc(circuitBreakerEvents.ts), desc(circuitBreakerEvents.id))
+      .limit(query.limit)
+      .offset((query.page - 1) * query.limit);
+    return rows.map(toBreakerEvent);
+  }
+
+  /** Totals over the filtered set; the pager needs more than the visible page. */
+  async countBreakerEvents(filters: BreakerEventQueryFilters): Promise<number> {
+    const [row] = await this.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(circuitBreakerEvents)
+      .where(breakerConditions(filters));
+    return row?.total ?? 0;
+  }
+
+  /**
+   * Newest persisted transition per upstream. The page's cards show a "last
+   * event" line, and fetching the whole history would grow with uptime.
+   */
+  async latestBreakerEvents(): Promise<Map<string, BreakerEventRecord>> {
+    const rows = await this.db
+      .selectDistinctOn([circuitBreakerEvents.upstream], {
+        upstream: circuitBreakerEvents.upstream,
+        ts: circuitBreakerEvents.ts,
+        fromState: circuitBreakerEvents.fromState,
+        toState: circuitBreakerEvents.toState,
+        reason: circuitBreakerEvents.reason,
+      })
+      .from(circuitBreakerEvents)
+      .orderBy(
+        circuitBreakerEvents.upstream,
+        desc(circuitBreakerEvents.ts),
+        desc(circuitBreakerEvents.id),
+      );
+    return new Map(
+      rows.map((row) => [
+        row.upstream,
+        {
+          ts: row.ts,
+          upstream: row.upstream,
+          from: row.fromState,
+          to: row.toState,
+          reason: row.reason,
+        },
+      ]),
+    );
   }
 
   async insertChange(record: ChangeRecord): Promise<number> {
@@ -81,6 +121,25 @@ export class GovernanceRepository {
       .where(changeConditions(filters));
     return row?.total ?? 0;
   }
+}
+
+function breakerConditions(filters: BreakerEventQueryFilters): SQL | undefined {
+  const conditions: SQL[] = [];
+  if (filters.upstream) conditions.push(eq(circuitBreakerEvents.upstream, filters.upstream));
+  if (filters.state) conditions.push(eq(circuitBreakerEvents.toState, filters.state));
+  if (filters.from !== undefined) conditions.push(gte(circuitBreakerEvents.ts, filters.from));
+  if (filters.to !== undefined) conditions.push(lte(circuitBreakerEvents.ts, filters.to));
+  return conditions.length ? and(...conditions) : undefined;
+}
+
+function toBreakerEvent(row: typeof circuitBreakerEvents.$inferSelect): BreakerEventRecord {
+  return {
+    ts: row.ts,
+    upstream: row.upstream,
+    from: row.fromState,
+    to: row.toState,
+    reason: row.reason,
+  };
 }
 
 function changeConditions(filters: ChangeQueryFilters): SQL | undefined {

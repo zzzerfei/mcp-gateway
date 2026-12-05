@@ -221,3 +221,64 @@ export interface HealthDto {
   ok: boolean;
   db: string;
 }
+
+export type BreakerStateDto = "closed" | "half-open" | "open";
+
+/** GET /api/breaker-state — one entry per registered upstream. */
+export interface BreakerUpstreamStateDto {
+  upstream: string;
+  displayName: string;
+  enabled: boolean;
+  state: BreakerStateDto;
+  consecutiveFailures: number;
+  failureThreshold: number;
+  openedAt: number | null;
+  retryAt: number | null;
+  lastProbeAt: number | null;
+  lastEvent: BreakerEventDto | null;
+}
+
+export interface BreakerStateResponseDto {
+  threshold: number;
+  cooldownMs: number;
+  /** Server clock the page uses to precompute the recovery countdown. */
+  generatedAt: number;
+  items: BreakerUpstreamStateDto[];
+}
+
+/** GET /api/breaker-events */
+export interface BreakerEventDto {
+  ts: number;
+  upstream: string;
+  from: string;
+  to: string;
+  reason: string;
+}
+
+export interface BreakerEventPageDto {
+  items: BreakerEventDto[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/** GET /api/backups */
+export interface BackupDto {
+  id: number;
+  filename: string;
+  sizeBytes: number;
+  createdBy: string;
+  createdAt: number;
+  status: "ok" | "failed";
+}
+
+export interface BackupPageDto {
+  items: BackupDto[];
+  total: number;
+  page: number;
+  limit: number;
+  summary: {
+    lastSuccess: BackupDto | null;
+    lastFailure: BackupDto | null;
+  };
+}

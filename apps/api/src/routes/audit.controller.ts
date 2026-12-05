@@ -3,7 +3,6 @@ import { ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { JwtGuard } from "../auth/guards.ts";
 import { EXPORT_ROW_LIMIT, AuditQueryService } from "../governance/audit-query.service.ts";
-import { BreakerEventsService } from "../governance/breaker-events.service.ts";
 import { ChangeLogService } from "../governance/change-log.service.ts";
 import { AuditQueryDto, parseAuditQuery } from "../schemas/audit.ts";
 import { ChangeQueryDto, parseChangeQuery } from "../schemas/changes.ts";
@@ -15,7 +14,6 @@ export class AuditController {
   constructor(
     private readonly auditQuery: AuditQueryService,
     private readonly changes: ChangeLogService,
-    private readonly breakerEvents: BreakerEventsService,
   ) {}
 
   @Get("audit")
@@ -49,10 +47,5 @@ export class AuditController {
   @Get("changes")
   listChanges(@Query() query: ChangeQueryDto) {
     return this.changes.list(parseChangeQuery(query));
-  }
-
-  @Get("breaker-events")
-  listBreakerEvents(@Query("limit") limit?: string) {
-    return this.breakerEvents.list(Number(limit) || 50);
   }
 }

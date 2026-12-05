@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Caller } from "../domain.ts";
+import type { BreakerStateName, Caller } from "../domain.ts";
+
+export type { BreakerStateName } from "../domain.ts";
 
 export interface GovernanceSession {
   id: string;
@@ -16,7 +18,17 @@ export interface TokenResult {
   retryAfterMs: number;
 }
 
-export type BreakerStateName = "closed" | "open" | "half-open";
+/** A read-only view of one breaker, used by the ops page. */
+export interface BreakerSnapshot {
+  state: BreakerStateName;
+  fails: number;
+  /** Epoch ms of the last trip; 0 when the breaker never opened. */
+  openedAt: number;
+  /** Epoch ms of the last half-open probe claim; 0 when none yet. */
+  lastProbeAt: number;
+  /** Last failure reason kept by the breaker (the event history has the rest). */
+  reason: string;
+}
 
 /**
  * The single seam through which business code touches mutable runtime state.
@@ -39,6 +51,8 @@ export interface GovernanceState {
 
   takeToken(key: string, capacity: number, refillPerSecond: number, now?: number): TokenResult;
   breakerState(upstream: string): BreakerStateName;
+  /** Current state plus the counters the ops page reads; no parallel store. */
+  breakerSnapshot(upstream: string): BreakerSnapshot;
   isBreakerOpen(upstream: string): boolean;
   onBreakerSuccess(upstream: string): boolean;
   onBreakerFailure(upstream: string, reason: string): boolean;
@@ -63,6 +77,7 @@ interface Breaker {
   openedAt: number;
   windowStart: number;
   probing: boolean;
+  lastProbeAt: number;
   reason: string;
 }
 
@@ -75,9 +90,11 @@ interface Slot {
   }>;
 }
 
-const FAILURE_THRESHOLD = 5;
-const COOLDOWN_MS = 30_000;
-const FAILURE_WINDOW_MS = 60_000;
+// Exported for the ops page and its contract: the page must not hardcode a
+// second copy of the threshold or the cooldown, or the two drift silently.
+export const BREAKER_FAILURE_THRESHOLD = 5;
+export const BREAKER_COOLDOWN_MS = 30_000;
+export const BREAKER_FAILURE_WINDOW_MS = 60_000;
 // Queue length bound. B1's `maxQueueMs` bounds how long a caller waits; this
 // bounds how many callers may wait at all, so a flood cannot grow memory.
 const MAX_WAITERS = 50;
@@ -182,7 +199,7 @@ export class InMemoryGovernanceState implements GovernanceState {
   breakerState(upstream: string): BreakerStateName {
     const breaker = this.breakers.get(upstream);
     if (!breaker) return "closed";
-    if (breaker.state === "open" && Date.now() - breaker.openedAt >= COOLDOWN_MS) {
+    if (breaker.state === "open" && Date.now() - breaker.openedAt >= BREAKER_COOLDOWN_MS) {
       breaker.state = "half-open";
       breaker.probing = false;
     }
@@ -198,7 +215,11 @@ export class InMemoryGovernanceState implements GovernanceState {
     if (state === "open") return true;
     if (this.breakers.get(upstream)?.probing) return true;
     const breaker = this.breakers.get(upstream);
-    if (breaker) breaker.probing = true;
+    if (breaker) {
+      breaker.probing = true;
+      // The ops page shows "1m 前探测"; the claim time is state, not history.
+      breaker.lastProbeAt = Date.now();
+    }
     return false;
   }
 
@@ -221,15 +242,16 @@ export class InMemoryGovernanceState implements GovernanceState {
       openedAt: 0,
       windowStart: now,
       probing: false,
+      lastProbeAt: 0,
       reason: "",
     };
-    if (now - breaker.windowStart > FAILURE_WINDOW_MS) {
+    if (now - breaker.windowStart > BREAKER_FAILURE_WINDOW_MS) {
       breaker.windowStart = now;
       breaker.failures = 0;
     }
     breaker.failures++;
     breaker.reason = reason;
-    if (breaker.state === "half-open" || breaker.failures >= FAILURE_THRESHOLD) {
+    if (breaker.state === "half-open" || breaker.failures >= BREAKER_FAILURE_THRESHOLD) {
       breaker.state = "open";
       breaker.openedAt = now;
       breaker.probing = false;
@@ -253,12 +275,17 @@ export class InMemoryGovernanceState implements GovernanceState {
     return this.buckets.size;
   }
 
-  breakerSnapshot(upstream: string): { state: BreakerStateName; fails: number; openedAt: number } {
+  breakerSnapshot(upstream: string): BreakerSnapshot {
+    // Read through breakerState so an expired cooldown is already half-open in
+    // the snapshot; the ops page must never show "open" after the probe window.
+    const state = this.breakerState(upstream);
     const breaker = this.breakers.get(upstream);
     return {
-      state: breaker?.state ?? "closed",
+      state,
       fails: breaker?.failures ?? 0,
       openedAt: breaker?.openedAt ?? 0,
+      lastProbeAt: breaker?.lastProbeAt ?? 0,
+      reason: breaker?.reason ?? "",
     };
   }
 

@@ -156,12 +156,90 @@ export interface ToolCallSample {
   event: string;
 }
 
+export type BreakerStateName = "closed" | "half-open" | "open";
+
 export interface BreakerEventRecord {
   ts: number;
   upstream: string;
   from: string;
   to: string;
   reason: string;
+}
+
+/** One row of `GET /api/breaker-state`: runtime state joined to the last event. */
+export interface BreakerStateEntry {
+  upstream: string;
+  displayName: string;
+  enabled: boolean;
+  state: BreakerStateName;
+  consecutiveFailures: number;
+  failureThreshold: number;
+  /** Epoch ms of the trip; null when the breaker never opened. */
+  openedAt: number | null;
+  /** Epoch ms when an open breaker becomes probe-able; null when not open. */
+  retryAt: number | null;
+  /** Epoch ms of the last half-open probe claim; null when none yet. */
+  lastProbeAt: number | null;
+  /** Newest persisted transition for this upstream, if any. */
+  lastEvent: BreakerEventRecord | null;
+}
+
+export interface BreakerStateResponse {
+  threshold: number;
+  cooldownMs: number;
+  /** Server clock used to compute the countdown; avoids trusting the browser. */
+  generatedAt: number;
+  items: BreakerStateEntry[];
+}
+
+/** Filters shared by the event page and its total count. */
+export interface BreakerEventQueryFilters {
+  upstream?: string;
+  /** Target state (`to_state`), e.g. open. */
+  state?: BreakerStateName;
+  from?: number;
+  to?: number;
+}
+
+export interface BreakerEventQuery {
+  filters: BreakerEventQueryFilters;
+  page: number;
+  limit: number;
+}
+
+export interface BreakerEventPage {
+  items: BreakerEventRecord[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export type BackupStatus = "ok" | "failed";
+
+export interface BackupRecord {
+  id: number;
+  filename: string;
+  sizeBytes: number;
+  createdBy: string;
+  createdAt: number;
+  status: BackupStatus;
+}
+
+export interface BackupQuery {
+  page: number;
+  limit: number;
+}
+
+export interface BackupPage {
+  items: BackupRecord[];
+  total: number;
+  page: number;
+  limit: number;
+  /** The two tiles the page's summary card needs, read from the same query. */
+  summary: {
+    lastSuccess: BackupRecord | null;
+    lastFailure: BackupRecord | null;
+  };
 }
 
 export interface ChangeRecord {
