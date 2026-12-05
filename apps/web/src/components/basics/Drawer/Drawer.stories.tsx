@@ -71,6 +71,17 @@ export const FullScreenOnMobile: Story = {
   render: (args) => <DrawerDemo {...args} initialOpen />,
 };
 
+export const NoOverlay: Story = {
+  // Side detail panels (impact preview, audit detail) keep the page visible
+  // behind them; only the scrim is removed, the focus trap remains.
+  args: { overlay: "none" },
+  render: (args) => <DrawerDemo {...args} initialOpen />,
+  play: async () => {
+    const dialog = await screen.findByRole("dialog");
+    await expect(dialog).toBeVisible();
+  },
+};
+
 export const OpensTrapsFocusAndEscCloses: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

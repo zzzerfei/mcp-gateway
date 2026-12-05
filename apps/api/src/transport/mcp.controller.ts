@@ -169,6 +169,11 @@ export class McpController {
     const id = request.id ?? null;
     switch (request.method) {
       case "initialize": {
+        // Warm the caller's rules before the session exists. MCP clients are
+        // allowed to send tools/call before their first tools/list, and the
+        // RBAC cache is deliberately default-deny until rules are loaded — so
+        // without this a fresh process rejects every early call as FORBIDDEN.
+        await this.rbac.loadRules(caller.toolRole);
         const created = this.state.createSession(
           caller,
           PROTOCOL_VERSION,

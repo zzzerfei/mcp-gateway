@@ -15,6 +15,13 @@ import { IconButton } from "../IconButton/IconButton.tsx";
 
 export type DrawerVariant = "right" | "full-screen-mobile";
 export type DrawerSize = "md" | "lg";
+/**
+ * Side detail panels keep the page visible behind them (the approved hifi
+ * shows the permission page fully readable while the impact drawer is open).
+ * Modals still dim the page. `none` keeps Radix's focus trap and Esc handling;
+ * it only removes the scrim.
+ */
+export type DrawerOverlay = "dim" | "none";
 
 export interface DrawerProps {
   open: boolean;
@@ -24,6 +31,7 @@ export interface DrawerProps {
   /** `full-screen-mobile` is edge-to-edge below the `sm` breakpoint. */
   variant?: DrawerVariant;
   size?: DrawerSize;
+  overlay?: DrawerOverlay;
   children?: ReactNode;
   footer?: ReactNode;
   /**
@@ -48,6 +56,7 @@ export function Drawer({
   description,
   variant = "right",
   size = "md",
+  overlay = "dim",
   children,
   footer,
   trigger,
@@ -59,12 +68,14 @@ export function Drawer({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn(
-            "fixed inset-0 z-40 bg-black/60",
-            "data-[state=open]:animate-in data-[state=open]:fade-in-0",
-          )}
-        />
+        {overlay === "dim" ? (
+          <DialogPrimitive.Overlay
+            className={cn(
+              "fixed inset-0 z-40 bg-black/60",
+              "data-[state=open]:animate-in data-[state=open]:fade-in-0",
+            )}
+          />
+        ) : null}
         <DialogPrimitive.Content
           aria-describedby={description ? descriptionId : undefined}
           data-variant={variant}
