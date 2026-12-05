@@ -28,7 +28,8 @@ export class StatisticsService {
     const calls = samples.filter((sample) => sample.event === "tool_call");
     const byTool = new Map<string, { total: number; fails: number; durations: number[] }>();
     const byUpstream = new Map<string, { total: number; fails: number; durations: number[] }>();
-    const byUser = new Map<string, number>();
+    // The report table shows a failure rate per user, not just a call count.
+    const byUser = new Map<string, { total: number; fails: number }>();
     for (const sample of calls) {
       const tool = sample.tool ?? "unknown";
       const upstream = sample.upstream ?? "unknown";
@@ -41,7 +42,12 @@ export class StatisticsService {
       }
       byTool.set(tool, toolRow);
       byUpstream.set(upstream, upRow);
-      if (sample.userName) byUser.set(sample.userName, (byUser.get(sample.userName) ?? 0) + 1);
+      if (sample.userName) {
+        const userRow = byUser.get(sample.userName) ?? { total: 0, fails: 0 };
+        userRow.total++;
+        if (!sample.resultOk) userRow.fails++;
+        byUser.set(sample.userName, userRow);
+      }
     }
     const topTools = [...byTool.entries()]
       .map(([tool, row]) => ({
@@ -62,7 +68,14 @@ export class StatisticsService {
       totalFails: calls.filter((sample) => !sample.resultOk).length,
       topTools,
       p95ByUpstream,
-      topUsers: [...byUser.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10),
+      topUsers: [...byUser.entries()]
+        .map(([user, row]) => ({
+          user,
+          count: row.total,
+          failPct: row.total ? +((100 * row.fails) / row.total).toFixed(1) : 0,
+        }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 10),
       rbacMode: this.rbac.getMode(),
       wouldForbidCount: samples.filter((sample) => sample.event === "rbac_would_forbid").length,
       liveMetrics: this.metrics.snapshot(),
@@ -76,25 +89,35 @@ export class StatisticsService {
     const start = Math.floor((now - range * 86_400_000) / bucketMs) * bucketMs;
     const end = Math.floor(now / bucketMs) * bucketMs;
     const samples = await this.audit.toolCallsSince(start);
-    const hits = new Map<number, { total: number; fails: number }>();
+    const hits = new Map<number, { total: number; fails: number; sensitive: number }>();
     for (const sample of samples) {
       if (sample.event !== "tool_call") continue;
       const key = Math.floor(sample.ts / bucketMs) * bucketMs;
       if (key < start || key > end) continue;
-      const row = hits.get(key) ?? { total: 0, fails: 0 };
+      const row = hits.get(key) ?? { total: 0, fails: 0, sensitive: 0 };
       row.total++;
       if (!sample.resultOk) row.fails++;
+      if (sample.sensitive) row.sensitive++;
       hits.set(key, row);
     }
     // Fill every bucket including zeros so the frontend has a fixed x axis.
-    const out: Array<{ ts: number; total: number; fails: number; failPct: number }> = [];
+    // `sensitive` feeds the report's fourth chart; it is a redacted-touch count,
+    // never a sample of the arguments.
+    const out: Array<{
+      ts: number;
+      total: number;
+      fails: number;
+      failPct: number;
+      sensitive: number;
+    }> = [];
     for (let ts = start; ts <= end; ts += bucketMs) {
-      const row = hits.get(ts) ?? { total: 0, fails: 0 };
+      const row = hits.get(ts) ?? { total: 0, fails: 0, sensitive: 0 };
       out.push({
         ts,
         total: row.total,
         fails: row.fails,
         failPct: row.total ? +((100 * row.fails) / row.total).toFixed(1) : 0,
+        sensitive: row.sensitive,
       });
     }
     return out;

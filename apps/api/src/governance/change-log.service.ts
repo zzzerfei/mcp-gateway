@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { ChangeRecord } from "../domain.ts";
+import type { ChangePage, ChangeQuery, ChangeRecord } from "../domain.ts";
 import { GovernanceRepository } from "../repositories/governance-repository.ts";
 
 // Every admin write leaves a before/after snapshot. This is the trust floor of
@@ -16,7 +16,13 @@ export class ChangeLogService {
     return this.repo.changeById(id);
   }
 
-  list(filter: { targetType?: string; limit?: number }) {
-    return this.repo.listChanges(filter);
+  async list(query: ChangeQuery): Promise<ChangePage> {
+    // List and count share the same filter object, so the pager's total can
+    // never describe a different set than the rows on screen.
+    const [items, total] = await Promise.all([
+      this.repo.listChanges(query),
+      this.repo.countChanges(query.filters),
+    ]);
+    return { items, total, page: query.page, limit: query.limit };
   }
 }

@@ -87,6 +87,7 @@ export function RollbackDialog({
       confirmLabel="确认回滚"
       cancelLabel="取消"
       tone="danger"
+      size="md"
       loading={loading}
       error={error}
       onConfirm={onConfirm}

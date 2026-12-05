@@ -116,9 +116,9 @@ describe("dashboard metrics", () => {
 
 describe("trend chart data", () => {
   const points: TimeseriesPoint[] = [
-    { ts: new Date(2026, 11, 5, 0, 0, 0).getTime(), total: 10, fails: 0, failPct: 0 },
-    { ts: new Date(2026, 11, 5, 1, 0, 0).getTime(), total: 8, fails: 2, failPct: 25 },
-    { ts: new Date(2026, 11, 5, 2, 0, 0).getTime(), total: 4, fails: 0, failPct: 0 },
+    { ts: new Date(2026, 11, 5, 0, 0, 0).getTime(), total: 10, fails: 0, failPct: 0, sensitive: 0 },
+    { ts: new Date(2026, 11, 5, 1, 0, 0).getTime(), total: 8, fails: 2, failPct: 25, sensitive: 0 },
+    { ts: new Date(2026, 11, 5, 2, 0, 0).getTime(), total: 4, fails: 0, failPct: 0, sensitive: 0 },
   ];
 
   it("groups hourly buckets into 2-hour bars", () => {

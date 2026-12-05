@@ -159,7 +159,7 @@ describe("S8 · 权限矩阵 / dryRun / 变更留痕 / 回滚", () => {
       .get("/api/changes?targetType=role_rules")
       .set("Cookie", cookie);
     expect(changes.status).toBe(200);
-    const record = changes.body.find((row: { action: string }) => row.action === "update");
+    const record = changes.body.items.find((row: { action: string }) => row.action === "update");
     expect(record).toBeTruthy();
 
     const rolled = await request(server)
@@ -188,6 +188,16 @@ describe("S8 · 报表与设置", () => {
     expect(timeseries.status).toBe(200);
     expect(timeseries.body.length).toBeGreaterThan(20);
     expect(timeseries.body[0]).toHaveProperty("failPct");
+    // The reports page draws the sensitive-touch chart from the same buckets.
+    expect(timeseries.body[0]).toHaveProperty("sensitive");
+
+    if (overview.body.topUsers.length > 0) {
+      expect(overview.body.topUsers[0]).toMatchObject({
+        user: expect.any(String),
+        count: expect.any(Number),
+        failPct: expect.any(Number),
+      });
+    }
   });
 
   it("设置白名单：未知 key / 非法值被拒，合法值热生效并留痕", async () => {

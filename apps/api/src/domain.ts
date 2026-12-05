@@ -150,6 +150,8 @@ export interface ToolCallSample {
   userName: string | null;
   role: string | null;
   resultOk: boolean;
+  /** Reports count sensitive touches per bucket; the write path never selects args. */
+  sensitive: boolean;
   durationMs: number;
   event: string;
 }
@@ -172,6 +174,28 @@ export interface ChangeRecord {
   before: unknown;
   after: unknown;
   diffSummary: string;
+}
+
+/** Filters shared by the change list and its total count. */
+export interface ChangeQueryFilters {
+  actor?: string;
+  targetType?: string;
+  action?: string;
+  from?: number;
+  to?: number;
+}
+
+export interface ChangeQuery {
+  filters: ChangeQueryFilters;
+  page: number;
+  limit: number;
+}
+
+export interface ChangePage {
+  items: Array<ChangeRecord & { id: number }>;
+  total: number;
+  page: number;
+  limit: number;
 }
 
 /** Authenticated data-plane identity. Fixed when the MCP session is created. */

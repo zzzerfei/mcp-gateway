@@ -11,7 +11,7 @@
 
 import type { ReactNode } from "react";
 import { Button } from "../../basics/Button/Button.tsx";
-import { Modal } from "../../basics/Modal/Modal.tsx";
+import { Modal, type ModalSize } from "../../basics/Modal/Modal.tsx";
 import { cn } from "../../../lib/cn.ts";
 import { ErrorBanner } from "../ErrorBanner/ErrorBanner.tsx";
 
@@ -27,6 +27,8 @@ export interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: ConfirmDialogTone;
+  /** Defaults to sm; wider content (e.g. DiffSummary) can ask for md/lg. */
+  size?: ModalSize;
   onConfirm: () => void;
   onCancel?: () => void;
   loading?: boolean;
@@ -42,6 +44,7 @@ export function ConfirmDialog({
   confirmLabel = "确认",
   cancelLabel = "取消",
   tone = "default",
+  size = "sm",
   onConfirm,
   onCancel,
   loading = false,
@@ -75,7 +78,7 @@ export function ConfirmDialog({
       title={title}
       description={description}
       variant="confirm"
-      size="sm"
+      size={size}
       footer={footer}
     >
       {error ? <ErrorBanner message={error} /> : null}

@@ -53,7 +53,10 @@ export function DiffSummary({
     }));
 
   return (
-    <section aria-label={title ?? "变更对比"} className={cn("flex flex-col gap-sm", className)}>
+    <section
+      aria-label={title ?? "变更对比"}
+      className={cn("@container flex flex-col gap-sm", className)}
+    >
       {title || description ? (
         <div className="flex flex-col gap-0.5">
           {title ? (
@@ -65,7 +68,7 @@ export function DiffSummary({
         </div>
       ) : null}
 
-      <div className="grid gap-md sm:grid-cols-2">
+      <div className="grid gap-md @sm:grid-cols-2">
         <div className="border-neutral-border bg-neutral-bg-container rounded-md border p-md">
           <p className="text-neutral-text-secondary mb-sm font-sans text-xs font-medium">
             {beforeLabel}
