@@ -273,7 +273,9 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 **批次 5：四个运维页 + 部署 + course/ADR 回写**
 
 - Goal：补 Breaker / Reports / Changes / Backups 四页，完成 Docker Compose 部署与讲义/ADR 定稿。
-- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；前五批交接的全部产物。
+- 执行拆分：**B5a** Changes / Reports（只读，复用现有 `/api/changes` 与 `/api/stats`）；**B5b** Breaker / Backups + 缺失的后端 API；**B5c** Docker Compose / Nginx + course/ADR + 最终 README。
+- 已知 API 缺口：`backups` 表存在但没有 backup 路由；breaker 只有 `/api/breaker-events`，没有 per-upstream state；changes 的筛选/分页需按页面确认；B5b 需补对应 controller/service/repository + 测试。
+- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；前五批交接的全部产物；B4b/B4c 报告里的 API 缺口清单。
 - 验收标准：AC-UI-5（运维页）、AC-UI-7；AC-20 部署断言；course 13 站讲义与 ADR 0003/0004 与实现一致。
 - 交接物：可一键部署的全栈 + 13 站讲义 + ADR + 最终 README。
 
