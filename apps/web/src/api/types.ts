@@ -122,6 +122,71 @@ export interface UpstreamDto {
   lastStatus: string;
 }
 
+/** POST /api/upstreams */
+export interface RegisterUpstreamResponse {
+  name: string;
+  tools: number;
+}
+
+/** GET /api/roles */
+export interface RoleDto {
+  name: string;
+  description: string;
+  isBuiltin: boolean;
+  createdAt: number;
+}
+
+/** GET /api/roles/:name/rules */
+export interface RoleRuleDto {
+  effect: "allow" | "deny";
+  pattern: string;
+  sort: number;
+  memo?: string;
+}
+
+/** POST /api/permissions/preview (and the preview half of save/rollback) */
+export interface PermissionPreviewDto {
+  role: string;
+  currentCount: number;
+  nextCount: number;
+  gained: string[];
+  lost: string[];
+  affectedKeyCount: number;
+  lostCalls7d: number;
+  gainedCalls7d: number;
+  totalImpact7d: number;
+}
+
+/** PUT /api/roles/:name/rules and POST /api/roles/:name/rules/rollback */
+export interface RulesMutationResponse {
+  ok: boolean;
+  reason?: string;
+  preview?: PermissionPreviewDto;
+  dryRun?: boolean;
+}
+
+/** GET /api/changes — the recorded before/after snapshots. */
+export interface ChangeDto {
+  id: number;
+  ts: number;
+  actor: string;
+  actorIp: string;
+  targetType: string;
+  targetId: string;
+  action: string;
+  before: unknown;
+  after: unknown;
+  diffSummary: string;
+}
+
+/** GET /api/settings */
+export type SettingsDto = Record<string, string>;
+
+export interface SettingMutationResponse {
+  ok: boolean;
+  reason?: string;
+}
+
 /** GET /api/health */
 export interface HealthDto {
   ok: boolean;
