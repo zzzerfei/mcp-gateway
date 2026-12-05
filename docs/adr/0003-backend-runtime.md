@@ -26,7 +26,7 @@ apps/api/                 NestJS + Drizzle + Postgres
   src/
     main.ts               bootstrap + 优雅退出
     app.module.ts         模块装配
-    config/               env 配置 + 校验
+    config.ts             env 配置（缺失值回退，production 强制 DATABASE_URL）
     common/               错误码 / 日志 / safeMessage / 事件循环监控
     db/schema.ts          Postgres 表定义（表结构唯一真源）
     repositories/         Drizzle 查询，返回领域对象
@@ -44,12 +44,16 @@ apps/web/                 React 19 + TanStack Router/Query + Tailwind 4 + Storyb
     pages/<page>/<module>/ 展示 + 对接层（唯一取数）
     api/                  client.ts（唯一 fetch）+ query hooks
 packages/shared/          跨端 DTO/类型（零运行时依赖）
-deploy/                   Dockerfile / docker-compose.yml / nginx.conf
+Dockerfile                API 多阶段镜像（含 pg_dump）
+Dockerfile.web            SPA 构建 + Nginx 镜像
+docker-compose.yml        nginx / api / postgres 编排
+nginx.conf                SPA history fallback + /api、/mcp 反代
 docs/                     ADR / spec / course
 ```
 
 集成方式：
-- **开发**：Vite 代理 `/api`、`/mcp` 到 NestJS；测试起独立 Docker Postgres（不复用开发库）。
+- **开发**：Vite 代理 `/api`、`/mcp` 到 NestJS；测试用 `initdb`/`pg_ctl` 起一次性
+  Postgres 集群（随机端口、临时目录，不复用开发库，也不需要 Docker）。
 - **生产**：Nginx 托管 React `dist` 并反代 `/api` 与 `/mcp`；`/mcp` 关 buffering、长超时；TLS 用免费 Let's Encrypt。
 - **API 路径**：`/mcp`（数据面，Bearer API Key）、`/api/*`（控制面，JWT Cookie）、`/api/health`。
 - **共享契约**：`packages/shared` 只放类型；Zod schema 留在 `apps/api/src/schemas`，不把运行时依赖带进 shared。
@@ -76,7 +80,7 @@ docs/                     ADR / spec / course
 4. **前端保留最值钱的部分**：React/TanStack/Storybook/设计令牌/Playwright/AI Native 流程。
 
 ### 负面
-1. **后端文档要重写**：`project-guide` 的 backend-architecture/testing/deployment/gotchas 与 `backend-slice` 目前是 Workers/Hono/Drizzle/D1 版，需改写为 NestJS/Postgres 版（单独计划，经 owner 确认）。
+1. **后端文档要重写**：`project-guide` 的 backend-architecture/testing/deployment/gotchas 与 `backend-slice` 原本是 Workers/Hono/Drizzle/D1 版。deployment/operations 已随 B5c 改写为 Docker Compose + Postgres 版；backend-architecture、gotchas、SKILL 与 `backend-slice` 仍待改写。
 2. **前端 10 页 + 登录从零写**：参照物是 Vue，只能参照功能不能搬代码。
 3. **进程内状态无法多实例**：`GovernanceState` 接口是唯一扩展接缝，必须守住；多实例需换 Redis。
 4. **Swagger 与 Zod 漂移风险**：文档即契约要靠契约测试守住，不是自动保证。

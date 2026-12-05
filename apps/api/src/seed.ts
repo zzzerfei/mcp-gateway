@@ -222,7 +222,11 @@ export async function seed(databaseUrl?: string): Promise<void> {
   }
 }
 
-if (process.argv[1]?.endsWith("seed.ts")) {
+// Match both entry points: `tsx src/seed.ts` in development and
+// `node dist/seed.js` inside the deployed image. The compiled file keeps the
+// literal string, so testing only for "seed.ts" made the documented
+// production command a silent no-op.
+if (process.argv[1]?.endsWith("seed.ts") || process.argv[1]?.endsWith("seed.js")) {
   seed().catch((error) => {
     console.error("[seed] failed", error);
     process.exitCode = 1;
