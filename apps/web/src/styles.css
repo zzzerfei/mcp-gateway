@@ -50,9 +50,9 @@
   --spacing-lg: 24px;
   --spacing-xl: 32px;
   --spacing-xxl: 48px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-full: 9999px;
   /* <<< end generated */
 
@@ -68,33 +68,33 @@
 
 /* >>> generated theme values from DESIGN.md — do not edit by hand */
 :root {
-  --tk-primary-6: #12874F;
-  --tk-primary-5: #16A05E;
-  --tk-primary-7: #0E6B3F;
-  --tk-primary-1: #E3F6EC;
-  --tk-secondary-6: #6D46D9;
-  --tk-secondary-5: #7F5CE4;
-  --tk-secondary-7: #5A35BC;
-  --tk-secondary-1: #EFEAFC;
-  --tk-neutral-bg-layout: #F2F4F7;
+  --tk-primary-6: #111820;
+  --tk-primary-5: #2A3644;
+  --tk-primary-7: #0B1117;
+  --tk-primary-1: #E8EDF3;
+  --tk-secondary-6: #64748B;
+  --tk-secondary-5: #7C8DA3;
+  --tk-secondary-7: #4B5A6B;
+  --tk-secondary-1: #EEF2F6;
+  --tk-neutral-bg-layout: #F3F5F8;
   --tk-neutral-bg-container: #FFFFFF;
   --tk-neutral-bg-elevated: #E9EDF2;
-  --tk-neutral-border: #D2D8E0;
-  --tk-neutral-divider: #E2E6EC;
-  --tk-neutral-text-primary: #1A2029;
-  --tk-neutral-text-secondary: #4A5563;
-  --tk-neutral-text-tertiary: #6B7686;
-  --tk-neutral-text-disabled: #9AA3B0;
-  --tk-status-success-1: #E3F6EC;
-  --tk-status-success-6: #12874F;
-  --tk-status-success-7: #0E6B3F;
-  --tk-status-warning-1: #FDF3E2;
+  --tk-neutral-border: #D5DCE5;
+  --tk-neutral-divider: #E4E9EF;
+  --tk-neutral-text-primary: #141A21;
+  --tk-neutral-text-secondary: #4C5866;
+  --tk-neutral-text-tertiary: #6F7B89;
+  --tk-neutral-text-disabled: #9AA5B1;
+  --tk-status-success-1: #E6F6EC;
+  --tk-status-success-6: #1E7A46;
+  --tk-status-success-7: #166138;
+  --tk-status-warning-1: #FCF1DC;
   --tk-status-warning-6: #A9700F;
   --tk-status-warning-7: #8A5A0B;
-  --tk-status-error-1: #FCEBEC;
-  --tk-status-error-6: #C4363B;
-  --tk-status-error-7: #A32B2F;
-  --tk-status-info-1: #E7F1FA;
+  --tk-status-error-1: #FBEAEA;
+  --tk-status-error-6: #B42318;
+  --tk-status-error-7: #912018;
+  --tk-status-info-1: #E8F1FA;
   --tk-status-info-6: #1F6FA8;
   --tk-status-info-7: #185887;
 }
@@ -103,35 +103,35 @@
    preference in both directions. The class is set by a blocking inline
    script before first paint to avoid a flash — see ADR 0002. */
 :root.dark {
-  --tk-primary-6: #3DD68C;
-  --tk-primary-5: #5FE3A3;
-  --tk-primary-7: #26B873;
-  --tk-primary-1: #0E2A1E;
-  --tk-secondary-6: #A78BFA;
-  --tk-secondary-5: #BCA5FC;
-  --tk-secondary-7: #8B6AE8;
-  --tk-secondary-1: #1F1A33;
-  --tk-neutral-bg-layout: #12161C;
-  --tk-neutral-bg-container: #171C23;
-  --tk-neutral-bg-elevated: #1E242D;
-  --tk-neutral-border: #2A313C;
-  --tk-neutral-divider: #222831;
-  --tk-neutral-text-primary: #D3DAE2;
-  --tk-neutral-text-secondary: #AAB4C0;
-  --tk-neutral-text-tertiary: #8B96A5;
-  --tk-neutral-text-disabled: #586477;
-  --tk-status-success-1: #0E2A1E;
-  --tk-status-success-6: #3DD68C;
-  --tk-status-success-7: #26B873;
+  --tk-primary-6: #F2F5F8;
+  --tk-primary-5: #FFFFFF;
+  --tk-primary-7: #D7DEE7;
+  --tk-primary-1: #1B222B;
+  --tk-secondary-6: #7C8FA3;
+  --tk-secondary-5: #94A7BA;
+  --tk-secondary-7: #66798C;
+  --tk-secondary-1: #1A222B;
+  --tk-neutral-bg-layout: #07090C;
+  --tk-neutral-bg-container: #10141A;
+  --tk-neutral-bg-elevated: #171D26;
+  --tk-neutral-border: #2A323D;
+  --tk-neutral-divider: #20262F;
+  --tk-neutral-text-primary: #E8EDF3;
+  --tk-neutral-text-secondary: #AAB6C4;
+  --tk-neutral-text-tertiary: #7F8B9A;
+  --tk-neutral-text-disabled: #586472;
+  --tk-status-success-1: #0F2A20;
+  --tk-status-success-6: #4ADE80;
+  --tk-status-success-7: #22C55E;
   --tk-status-warning-1: #2E2410;
-  --tk-status-warning-6: #E5A13A;
-  --tk-status-warning-7: #C9861F;
+  --tk-status-warning-6: #F5B544;
+  --tk-status-warning-7: #D99A2B;
   --tk-status-error-1: #331519;
-  --tk-status-error-6: #F2555A;
-  --tk-status-error-7: #D93B41;
-  --tk-status-info-1: #0F2537;
-  --tk-status-info-6: #4EA8E8;
-  --tk-status-info-7: #3189CC;
+  --tk-status-error-6: #FF6B6B;
+  --tk-status-error-7: #E5484D;
+  --tk-status-info-1: #10263A;
+  --tk-status-info-6: #6EA8FE;
+  --tk-status-info-7: #4D8DE8;
 }
 /* <<< end generated theme values */
 
