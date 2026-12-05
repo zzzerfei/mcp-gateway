@@ -19,7 +19,7 @@
     "test": "pnpm -r test",
     "tokens": "tsx scripts/design-tokens.ts --write",
     "tokens:check": "tsx scripts/design-tokens.ts --check",
-    "test:all": "pnpm lint && pnpm tokens:check && pnpm typecheck && pnpm test && pnpm test:stories",
+    "test:all": "pnpm lint && pnpm tokens:check && pnpm typecheck && pnpm test && pnpm test:stories && pnpm e2e:regression",
     "db:generate": "pnpm --filter @app/api db:generate",
     "db:migrate": "pnpm --filter @app/api db:migrate",
     "db:seed": "pnpm --filter @app/api db:seed",

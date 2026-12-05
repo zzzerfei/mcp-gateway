@@ -54,6 +54,12 @@ const MOCK_UPSTREAMS = [
   { name: "finance", tools: ["refund"] },
 ];
 
+// The mock MCP upstream is started by `pnpm mock:upstream` in development and
+// by the E2E booter on a slot-specific port. Letting the caller name its origin
+// keeps both paths pointed at the same server without hardcoding 8788 twice.
+const MOCK_ORIGIN_ENV = process.env.MOCK_UPSTREAM_ORIGIN;
+const MOCK_ORIGIN = MOCK_ORIGIN_ENV ?? "http://127.0.0.1:8788";
+
 function passwordRecord(password: string): string {
   const salt = newSalt();
   return `120000:${salt}:${hashPassword(password, salt)}`;
@@ -117,7 +123,12 @@ export async function seed(databaseUrl?: string): Promise<void> {
     }
 
     // 3) settings: only insert missing keys, never overwrite operator changes.
-    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    // The local mock upstream is loopback, which SSRF protection blocks by
+    // default. Only the E2E booter sets MOCK_UPSTREAM_ORIGIN, so this exception
+    // never reaches a real deployment's seed.
+    const seededSettings: Record<string, string> = { ...DEFAULT_SETTINGS };
+    if (MOCK_ORIGIN_ENV) seededSettings["outbound.allowPrivateCidrs"] = '["127.0.0.1/32"]';
+    for (const [key, value] of Object.entries(seededSettings)) {
       await db
         .insert(settings)
         .values({ key, value, updatedBy: "seed", updatedAt: now })
@@ -133,7 +144,7 @@ export async function seed(databaseUrl?: string): Promise<void> {
           name: upstream.name,
           displayName: `${upstream.name} (mock)`,
           transport: "http",
-          url: "http://127.0.0.1:8788/mcp",
+          url: `${MOCK_ORIGIN}/mcp`,
           sensitivity: upstream.name === "finance" ? "high" : "normal",
           enabled: 1,
           owner: "seed",

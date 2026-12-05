@@ -38,12 +38,18 @@ export class RbacService {
   async loadRules(role: string): Promise<Rule[]> {
     const rules = await this.repo.rulesForRole(role);
     this.roleRulesCache.set(role, { rules, version: this.rulesVersion });
+    // A tools/call that arrives before the first tools/list caches a
+    // default-deny set for the role. Loading the rules must drop that entry,
+    // or the role stays denied until the 60s TTL expires even though its rules
+    // now exist.
+    this.allowedCache.delete(role);
     return rules;
   }
 
   async loadAllRules(): Promise<void> {
     const all = await this.repo.allRules();
     this.roleRulesCache.clear();
+    this.allowedCache.clear();
     for (const [role, rules] of all) {
       this.roleRulesCache.set(role, { rules, version: this.rulesVersion });
     }

@@ -59,8 +59,8 @@ disable-model-invocation: true
 
 复现在**主检出（develop）上**做 —— 证明的是「现在的代码有这个 bug」。
 
-1. 挑 slot：slot n 用 worker `8830+n*10`、vite `6173+n*10`。
-   `lsof -nP -iTCP:<port> -sTCP:LISTEN` 确认两个端口都空。
+1. 挑 slot：slot n 用 worker `8840+n*10`、vite `6183+n*10`、mock `8848+n*10`。
+   `lsof -nP -iTCP:<port> -sTCP:LISTEN` 确认端口都空。
    **端口被占就换 slot，绝不 kill 占用者** —— 你分不出它是谁的。
 2. 起栈前 `ls -d apps/web/dist`，没有就先 `pnpm --filter @app/web build`
    （缺 dist 时 wrangler 拒绝启动，看着像回归）。
