@@ -101,6 +101,46 @@ export interface AuditEntry {
   sensitive: boolean;
   redacted: boolean;
   callerIp: string | null;
+  /**
+   * Joined from api_keys for the audit ledger only. The write path never sets
+   * them, and the plaintext key is never stored anywhere.
+   */
+  keyPrefix?: string | null;
+  keyName?: string | null;
+}
+
+/** The five result categories the ledger UI and its export understand. */
+export type AuditResultFilter = "success" | "forbidden" | "busy" | "timeout" | "observe";
+
+/** Filters shared by the list query, the aggregate summary and the CSV export. */
+export interface AuditQueryFilters {
+  from?: number;
+  to?: number;
+  user?: string;
+  tool?: string;
+  /** Exact event names; the page asks for the two ledger events by default. */
+  event?: string[];
+  result?: AuditResultFilter;
+  keyword?: string;
+}
+
+export interface AuditQuery {
+  filters: AuditQueryFilters;
+  page: number;
+  limit: number;
+}
+
+/** Aggregates over the filtered set, not just the visible page. */
+export interface AuditStats {
+  total: number;
+  failed: number;
+  sensitive: number;
+}
+
+export interface AuditPage extends AuditStats {
+  items: AuditEntry[];
+  page: number;
+  limit: number;
 }
 
 export interface ToolCallSample {

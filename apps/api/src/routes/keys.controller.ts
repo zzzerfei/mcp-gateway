@@ -15,7 +15,7 @@ import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import type { ApiKeyRecord } from "../domain.ts";
 import { ChangeLogService } from "../governance/change-log.service.ts";
-import type { IssueKeyDto, RotateKeyDto } from "../schemas/keys.ts";
+import { IssueKeyDto, RevokeKeyDto, RotateKeyDto } from "../schemas/keys.ts";
 
 @ApiTags("Keys")
 @UseGuards(JwtGuard)
@@ -65,9 +65,10 @@ export class KeysController {
   @HttpCode(HttpStatus.OK)
   async revoke(
     @Param("id") id: string,
+    @Body() dto: RevokeKeyDto,
     @CurrentUser() user: TokenPayload,
   ): Promise<{ ok: boolean }> {
-    const result = await this.keys.revoke(Number(id), "manual");
+    const result = await this.keys.revoke(Number(id), dto.reason);
     if (result.ok) {
       await this.changes.record({
         ts: Date.now(),
@@ -77,8 +78,8 @@ export class KeysController {
         targetId: id,
         action: "revoke",
         before: null,
-        after: { revoked: true, reason: "manual" },
-        diffSummary: `revoke key #${id}`,
+        after: { revoked: true, reason: dto.reason },
+        diffSummary: `revoke key #${id} (${dto.reason})`,
       });
     }
     return { ok: result.ok };

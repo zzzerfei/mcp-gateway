@@ -74,6 +74,25 @@ describe("API client error normalisation", () => {
     vi.stubGlobal("fetch", get);
     await expect(api.get("/health")).resolves.toEqual({ ok: true });
   });
+
+  it("text() returns the CSV body and still normalizes a failed export", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("ts,time\n1,2026-12-05T02:41:58.000Z\n", { status: 200 })),
+    );
+    await expect(api.text("/audit/export?result=forbidden")).resolves.toContain("ts,time");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(JSON.stringify({ error: "导出超过 100000 行" }), { status: 400 }),
+      ),
+    );
+    await expect(api.text("/audit/export")).rejects.toMatchObject({
+      status: 400,
+      message: "导出超过 100000 行",
+    });
+  });
 });
 
 describe("API client auth wiring", () => {
