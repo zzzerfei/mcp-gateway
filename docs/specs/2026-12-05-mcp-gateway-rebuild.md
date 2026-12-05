@@ -223,7 +223,7 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 - **涉及层**：前端组件三层（basics/composites/business）+ 页面与模块 + 对接层；后端 schema/repository/service/route；跨端契约 `packages/shared`；部署文档。
 - **设计产物**：B1 后跑 `product-wireframe`（管理台信息结构）→ `design-system`（亮暗双主题，定稿写入根 `DESIGN.md` 取代模板 Phosphor）；阶段 3 完成后回补 spec 的 `AC-UI-n`。**设计阶段位于 B1 完成后、B3 之前**；B1 本身无线框图与高保真图，其输入只含源码行为与在线文档。
 
-### 工单（5 批，按抽象层横切；讲义按站写，US/AC 编号对齐）
+### 工单（6 批，B3 拆成 3a/3b/3c；按抽象层横切，讲义按站写，US/AC 编号对齐）
 
 **批次 1：后端地基（数据底座 + 鉴权多用户 + MCP 传输 + 安全网）**
 
@@ -246,24 +246,31 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 - 验收标准：`pnpm tokens:check` 通过；`pnpm --filter @app/web typecheck` 通过；`pnpm --filter @app/web test:stories`（basics 全部 story）通过；AC-UI-6、AC-UI-8。
 - 交接物：18 个 basics + stories + 可跑的 Storybook + `routeTree.gen.ts` 修复 + tokens 在 `apps/web` 生效。
 
-**批次 3b：composites + business + AppShell**
+**批次 3b：composites + AppShell**
 
-- Goal：交付 18 个 composites + 16 个 business 组件与 `PageShell` / `SideNav` / `UserChip`，每个 story 带 `play()` 与 a11y；组件库在此冻结。
+- Goal：交付 18 个 composites 与 `PageShell` / `SideNav`，每个 story 带 `play()` 与 a11y；外壳信息结构对照 wireframe S2，样式对照 hifi-A。
 - 输入：B3a 交接的 basics + Storybook；`DESIGN.md`；`design-refs/wireframe-*.png`（信息结构）；`design-refs/hifi-A-dark.png` / `hifi-A-light.png`（样式真源）。
-- 验收标准：`pnpm --filter @app/web test:stories` 全绿；AC-UI-1（外壳）、AC-UI-3 / AC-UI-4 的组件级断言、AC-UI-6、AC-UI-8。
-- 交接物：冻结的组件库（composites / business / AppShell）+ stories + 亮暗双主题可切换。
+- 验收标准：`pnpm --filter @app/web test:stories` 全绿；AC-UI-1（外壳）、AC-UI-6、AC-UI-8。
+- 交接物：composites + AppShell + stories + 亮暗双主题可切换。
+
+**批次 3c：business 组件**
+
+- Goal：交付 16 个 business 组件（ImpactBadge / ImpactPopover / ImpactPreviewDrawer / RuleRow / RoleList / ToolTable / UpstreamStatusCard / AuditTable / AuditDetailDrawer / ChangeTable / RollbackDialog / BreakerStateCard / BackupSummary / KeyRevealDialog / HealthChip / ReportCard）；组件库在此冻结。
+- 输入：B3b 交接的 composites + AppShell；`DESIGN.md`；`design-refs/wireframe-*.png` 与 `hifi-A-*.png`。
+- 验收标准：`pnpm --filter @app/web test:stories` 全绿；AC-UI-3 / AC-UI-4 的组件级断言、AC-UI-6、AC-UI-8。
+- 交接物：冻结的组件库（basics / composites / business / AppShell）+ stories + 亮暗双主题可切换。
 
 **批次 4：六个治理核心页 + 登录 + 对接层**
 
 - Goal：拼出 Dashboard / Upstreams / Tools / Permissions / Keys / Audit 六页与登录，使 BOT-1～BOT-5 全绿。
-- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；B1/B2 交接的 OpenAPI 契约；B3b 交接的组件库；Dec 5 spec 的多用户鉴权模型（登录页以本 spec 为准，不照旧线框的 Admin Token）。
+- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；B1/B2 交接的 OpenAPI 契约；B3c 交接的组件库；Dec 5 spec 的多用户鉴权模型（登录页以本 spec 为准，不照旧线框的 Admin Token）。
 - 验收标准：AC-17、AC-20；BOT-1～BOT-5；AC-UI-2～AC-UI-5。
 - 交接物：六个核心页 + 登录 + 对接层 + e2e 用例 + UI 还原度走查结论。
 
 **批次 5：四个运维页 + 部署 + course/ADR 回写**
 
 - Goal：补 Breaker / Reports / Changes / Backups 四页，完成 Docker Compose 部署与讲义/ADR 定稿。
-- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；前四批交接的全部产物。
+- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；前五批交接的全部产物。
 - 验收标准：AC-UI-5（运维页）、AC-UI-7；AC-20 部署断言；course 13 站讲义与 ADR 0003/0004 与实现一致。
 - 交接物：可一键部署的全栈 + 13 站讲义 + ADR + 最终 README。
 
@@ -281,4 +288,4 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 - 旧 spec `docs/specs/mcp-gateway-rebuild/spec.md`（2026-11-30）基于 SQLite + 单令牌 + 56 卡，与本 spec 冲突，以本 spec 为准。
 - 关键风险：NestJS 下保持「文档即契约」需要额外约束力（Swagger 装饰器可能与 Zod schema 漂移），契约测试是必须项而非可选项。
 - 关键风险：进程内状态无法多实例；`GovernanceState` 接口是后续扩展的唯一接缝，写实现时不要绕过它直接访问 Map。
-- 待 review 确认：路径判定（整体 A，一期按 D 调度）、接缝方案（模板五层适配 NestJS）、批次切分（两批）。
+- 执行状态：B1/B2/B3a 已完成；B3b/B3c/B4/B5 待执行。路径判定（整体 A）、接缝方案（模板五层适配 NestJS）已确认。
