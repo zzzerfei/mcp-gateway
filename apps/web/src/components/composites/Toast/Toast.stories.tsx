@@ -28,6 +28,11 @@ export const ErrorTone: Story = {
 
 export const Success: Story = {
   args: { messages: [{ id: "1", tone: "success", message: "已保存" }] },
+  play: async ({ canvasElement }) => {
+    // A confirmation waits for a pause; only failures interrupt.
+    await expect(within(canvasElement).getByRole("status")).toHaveTextContent("已保存");
+    await expect(within(canvasElement).queryByRole("alert")).not.toBeInTheDocument();
+  },
 };
 
 export const Info: Story = {
@@ -73,4 +78,9 @@ export const RendersNothingVisibleWhenEmpty: Story = {
     // added to the DOM at the same moment as its content is not announced.
     await expect(within(canvasElement).queryByRole("alert")).not.toBeInTheDocument();
   },
+};
+
+export const DarkTheme: Story = {
+  globals: { theme: "dark" },
+  args: { messages: [{ id: "1", tone: "error", message: "删除失败，已恢复该待办" }] },
 };
