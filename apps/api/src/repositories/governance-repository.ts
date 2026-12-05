@@ -1,8 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
 import { DATABASE, type Database } from "../db/database.module.ts";
 import { changeLogs, circuitBreakerEvents } from "../db/schema.ts";
-import type { BreakerEventRecord, ChangeRecord } from "../domain.ts";
+import type {
+  BreakerEventRecord,
+  ChangeQuery,
+  ChangeQueryFilters,
+  ChangeRecord,
+} from "../domain.ts";
 
 @Injectable()
 export class GovernanceRepository {
@@ -54,44 +59,58 @@ export class GovernanceRepository {
 
   async changeById(id: number): Promise<(ChangeRecord & { id: number }) | null> {
     const [row] = await this.db.select().from(changeLogs).where(eq(changeLogs.id, id)).limit(1);
-    if (!row) return null;
-    return {
-      id: row.id,
-      ts: row.ts,
-      actor: row.actor,
-      actorIp: row.actorIp,
-      targetType: row.targetType,
-      targetId: row.targetId,
-      action: row.action,
-      before: parseJson(row.beforeJson),
-      after: parseJson(row.afterJson),
-      diffSummary: row.diffSummary,
-    };
+    return row ? toChangeRecord(row) : null;
   }
 
-  async listChanges(filter: {
-    targetType?: string;
-    limit?: number;
-  }): Promise<Array<ChangeRecord & { id: number }>> {
+  async listChanges(query: ChangeQuery): Promise<Array<ChangeRecord & { id: number }>> {
     const rows = await this.db
       .select()
       .from(changeLogs)
-      .where(filter.targetType ? eq(changeLogs.targetType, filter.targetType) : undefined)
+      .where(changeConditions(query.filters))
       .orderBy(desc(changeLogs.id))
-      .limit(Math.min(200, filter.limit ?? 50));
-    return rows.map((row) => ({
-      id: row.id,
-      ts: row.ts,
-      actor: row.actor,
-      actorIp: row.actorIp,
-      targetType: row.targetType,
-      targetId: row.targetId,
-      action: row.action,
-      before: parseJson(row.beforeJson),
-      after: parseJson(row.afterJson),
-      diffSummary: row.diffSummary,
-    }));
+      .limit(query.limit)
+      .offset((query.page - 1) * query.limit);
+    return rows.map(toChangeRecord);
   }
+
+  /** Totals over the filtered set; the pager needs more than the visible page. */
+  async countChanges(filters: ChangeQueryFilters): Promise<number> {
+    const [row] = await this.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(changeLogs)
+      .where(changeConditions(filters));
+    return row?.total ?? 0;
+  }
+}
+
+function changeConditions(filters: ChangeQueryFilters): SQL | undefined {
+  const conditions: SQL[] = [];
+  if (filters.actor) conditions.push(ilike(changeLogs.actor, likePattern(filters.actor)));
+  if (filters.targetType) conditions.push(eq(changeLogs.targetType, filters.targetType));
+  if (filters.action) conditions.push(eq(changeLogs.action, filters.action));
+  if (filters.from !== undefined) conditions.push(gte(changeLogs.ts, filters.from));
+  if (filters.to !== undefined) conditions.push(lte(changeLogs.ts, filters.to));
+  return conditions.length ? and(...conditions) : undefined;
+}
+
+/** ILIKE pattern with the user's wildcards escaped, so `%` stays literal. */
+function likePattern(value: string): string {
+  return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+function toChangeRecord(row: typeof changeLogs.$inferSelect): ChangeRecord & { id: number } {
+  return {
+    id: row.id,
+    ts: row.ts,
+    actor: row.actor,
+    actorIp: row.actorIp,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    action: row.action,
+    before: parseJson(row.beforeJson),
+    after: parseJson(row.afterJson),
+    diffSummary: row.diffSummary,
+  };
 }
 
 function parseJson(raw: string | null): unknown {

@@ -85,7 +85,7 @@ describe("POST /api/keys · 签发 / 轮换 / 吊销", () => {
       .get("/api/changes?targetType=api_key&limit=100")
       .set("Cookie", cookie);
     expect(changes.status).toBe(200);
-    const record = (changes.body as Array<Record<string, unknown>>).find(
+    const record = (changes.body as { items: Array<Record<string, unknown>> }).items.find(
       (row) => String(row.targetId) === String(created.id) && row.action === "revoke",
     );
     expect(record).toBeTruthy();

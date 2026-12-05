@@ -6,6 +6,7 @@ import { EXPORT_ROW_LIMIT, AuditQueryService } from "../governance/audit-query.s
 import { BreakerEventsService } from "../governance/breaker-events.service.ts";
 import { ChangeLogService } from "../governance/change-log.service.ts";
 import { AuditQueryDto, parseAuditQuery } from "../schemas/audit.ts";
+import { ChangeQueryDto, parseChangeQuery } from "../schemas/changes.ts";
 
 @ApiTags("Audit")
 @UseGuards(JwtGuard)
@@ -42,9 +43,12 @@ export class AuditController {
     res.status(200).send(`\uFEFF${result.value.csv}`);
   }
 
+  // The ops page needs filters, an exact total and paging. Old callers (the
+  // permissions save/rollback lookup and the tool catalog) keep working through
+  // the `targetType` + `limit` subset they already send.
   @Get("changes")
-  listChanges(@Query("targetType") targetType?: string, @Query("limit") limit?: string) {
-    return this.changes.list({ targetType, limit: Number(limit) || 50 });
+  listChanges(@Query() query: ChangeQueryDto) {
+    return this.changes.list(parseChangeQuery(query));
   }
 
   @Get("breaker-events")

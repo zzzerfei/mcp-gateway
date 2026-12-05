@@ -42,7 +42,7 @@ export interface StatsOverview {
   totalFails: number;
   topTools: Array<{ tool: string; count: number; failPct: number }>;
   p95ByUpstream: Array<{ upstream: string; count: number; p95Ms: number }>;
-  topUsers: Array<[string, number]>;
+  topUsers: Array<{ user: string; count: number; failPct: number }>;
   rbacMode: string;
   wouldForbidCount: number;
   liveMetrics: {
@@ -58,6 +58,8 @@ export interface TimeseriesPoint {
   total: number;
   fails: number;
   failPct: number;
+  /** Redacted sensitive touches in the bucket — the report's fourth chart. */
+  sensitive: number;
 }
 
 /** GET /api/audit */
@@ -196,6 +198,14 @@ export interface ChangeDto {
   before: unknown;
   after: unknown;
   diffSummary: string;
+}
+
+/** GET /api/changes — one page plus the total over the same filters. */
+export interface ChangePageDto {
+  items: ChangeDto[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 /** GET /api/settings */

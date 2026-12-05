@@ -119,6 +119,7 @@ export class AuditRepository {
         userName: auditLogs.userName,
         role: auditLogs.role,
         resultOk: auditLogs.resultOk,
+        sensitive: auditLogs.sensitive,
         durationMs: auditLogs.durationMs,
         event: auditLogs.event,
       })
@@ -132,6 +133,7 @@ export class AuditRepository {
       userName: row.userName,
       role: row.role,
       resultOk: row.resultOk === 1,
+      sensitive: row.sensitive === 1,
       durationMs: row.durationMs ?? 0,
       event: row.event,
     }));

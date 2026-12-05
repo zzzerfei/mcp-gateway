@@ -20,6 +20,7 @@ const TIMESERIES: TimeseriesPoint[] = HOURLY_TOTALS.map((total, index) => {
     total,
     fails,
     failPct: total === 0 ? 0 : Number(((fails / total) * 100).toFixed(1)),
+    sensitive: 0,
   };
 });
 
@@ -41,7 +42,7 @@ const OVERVIEW: StatsOverview = {
     { upstream: "crm", count: 605, p95Ms: 214 },
     { upstream: "wiki", count: 782, p95Ms: 96 },
   ],
-  topUsers: [["bot-support", 980]],
+  topUsers: [{ user: "bot-support", count: 980, failPct: 1.1 }],
   rbacMode: "enforce",
   wouldForbidCount: 0,
   liveMetrics: {
