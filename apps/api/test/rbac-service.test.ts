@@ -35,6 +35,19 @@ describe("RbacService · 服务层（无 HTTP / 无数据库）", () => {
     expect(service.canCall("restricted", "crm__secret.token", ALL_TOOLS, 1)).toBe(false);
   });
 
+  it("先算过默认拒绝再加载规则时，加载必须让该角色的缓存失效", async () => {
+    // The process-start order a real client can produce: tools/call arrives
+    // before the first tools/list, so an empty allowed-set is cached, and the
+    // rules load afterwards. Without invalidation that deny survives the TTL.
+    expect(service.buildAllowedSet("restricted", ALL_TOOLS, 1).size).toBe(0);
+
+    await service.loadRules("restricted");
+    expect([...service.buildAllowedSet("restricted", ALL_TOOLS, 1)].sort()).toEqual([
+      "crm__customer.get",
+      "crm__customer.list",
+    ]);
+  });
+
   it("deny 前置：后置 allow 不能救回被 deny 的工具", async () => {
     rulesByRole.set("restricted", [
       { effect: "deny", pattern: "crm__secret.token", sort: 10 },

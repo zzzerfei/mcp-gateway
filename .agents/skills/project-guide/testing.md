@@ -11,7 +11,7 @@
 | ② | Story `play()` | `**/*.stories.tsx` | `pnpm test:stories` | 组件/模块/页面的用户行为 + a11y | 真实 Chromium（mock 数据） | ~30s |
 | ③ | 服务层 | `apps/api/test/*-service.test.ts` | `pnpm test:service` | 业务规则（**无 HTTP**） | workerd + 真实 D1 | ~2s |
 | ④ | 路由 / 契约 | `apps/api/test/*.test.ts`（非 `-service`） | `pnpm test:api` | 状态码、校验、OpenAPI 文档 | workerd + 真实 D1 | ~2s |
-| ⑤a | e2e:bot | spec 的「e2e:bot 用例」一节 | `pnpm e2e:boot` + chrome-devtools | **本需求**的验收标准，含对接层、缓存失效、真实持久化 | 真实浏览器 + Worker + D1（一次性库） | 按用例数 |
+| ⑤a | e2e:bot | spec 的「e2e:bot 用例」一节 | `pnpm e2e:boot` + chrome-devtools | **本需求**的验收标准，含对接层、缓存失效、真实持久化 | 真实浏览器 + API + Postgres（一次性库） | 按用例数 |
 | ⑤b | 主流程回归 | `tests/e2e/*.spec.ts` | `pnpm e2e:regression` | **稳定主流程**不被新改动打坏 | 同上（Playwright 驱动） | ~40s |
 
 ⑤ 拆成两半，因为它们回答的是两个问题：
@@ -66,24 +66,26 @@ DOM、派发真实事件。但它也不是 E2E —— 没有后端、没有路�
   所以 ⑤ 专门断言别处看不见的东西：
   一次 mutation 是否刷新了**其他模块**、数据是否真的**跨刷新存活**。
 
-`pnpm e2e:boot` 起真实本地栈（Worker + Vite）停在前台，供人或 agent 用 chrome-devtools
+`pnpm e2e:boot` 起真实本地栈（API + Vite）停在前台，供人或 agent 用 chrome-devtools
 探查，⑤a 就在这个栈上跑；`pnpm e2e:regression` 走同一条 `bootStack`。
 
-**数据库是一次性的。** 每个栈用 `--persist-to` 指向一个新建的临时目录（迁移和
-`wrangler dev` 都带同一个参数，只带一边会让迁移落进 A 库、Worker 打开 B 库，表现为
-"启动正常但表是空的"），停栈即删。原因：本地状态按**目录**而不是按 slot 隔离，
-不这么做的话同一检出起的所有栈和 `pnpm dev:api` 共用 `apps/api/.wrangler` 这一个库，
-而每个 spec 开头的 `POST /api/test/reset` 会清空所有表。`bootStack` 里有一道守卫，
-状态目录落在检出自己的 `apps/api/.wrangler` 下就拒绝启动。
+**数据库是一次性的。** 每个栈用 `initdb`/`pg_ctl` 在 `os.tmpdir()` 起一个独立的
+Postgres 集群（随机端口、临时目录），迁移与 seed 都指向它，停栈即停；它从不碰
+`pnpm dev:api` 使用的开发库。集群目录留给操作系统回收 —— 一次递归删除约 500 个
+文件，会触发本机 safe-delete 守卫。
 
 **端口被占时换 slot，不要去 kill 占用端口的进程。** `E2E_SLOT=<n>` 就是为此存在的
-（slot n 用 worker `8830+n*10`、vite `6173+n*10`，`E2E_WORKER_PORT` 由 boot 传给
-Vite 代理），起之前挑一个两个端口都空的 slot：
+（slot n 用 worker `8840+n*10`、vite `6183+n*10`、mock `8848+n*10`；三个端口也都能
+用 `E2E_WORKER_PORT` / `E2E_VITE_PORT` / `E2E_MOCK_PORT` 单独覆盖），起之前挑一个
+三个端口都空的 slot：
 
 ```bash
 for n in 0 1 2 3 4 5; do
-  lsof -nP -iTCP:$((8830+n*10)) -sTCP:LISTEN >/dev/null || \
-  lsof -nP -iTCP:$((6173+n*10)) -sTCP:LISTEN >/dev/null || { echo "slot $n 空闲"; break; }
+  if ! lsof -nP -iTCP:$((8840+n*10)) -sTCP:LISTEN >/dev/null 2>&1 && \
+     ! lsof -nP -iTCP:$((6183+n*10)) -sTCP:LISTEN >/dev/null 2>&1 && \
+     ! lsof -nP -iTCP:$((8848+n*10)) -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "slot $n 空闲"; break
+  fi
 done
 ```
 
