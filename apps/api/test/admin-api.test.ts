@@ -1,0 +1,214 @@
+import request from "supertest";
+import type { INestApplication } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ApiKeyService } from "../src/auth/apikey.service.ts";
+import { AuthService } from "../src/auth/auth.service.ts";
+import { loadConfig } from "../src/config.ts";
+import { IdentityRepository } from "../src/repositories/identity-repository.ts";
+import { RegistryRepository } from "../src/repositories/registry-repository.ts";
+import { createTestApp, type TestApp } from "./test-app.ts";
+
+let harness: TestApp;
+let app: INestApplication;
+let cookie: string[];
+let mcwKey: string;
+const config = loadConfig();
+
+beforeAll(async () => {
+  harness = await createTestApp();
+  app = harness.app;
+  const auth = app.get(AuthService);
+  const users = app.get(IdentityRepository);
+  const owner = await users.findUserByEmail(config.bootstrapEmail);
+  const token = await auth.signToken({ ...owner!, mustChangePassword: false });
+  cookie = [`mgw_jwt=${token}`];
+  mcwKey = (
+    await app.get(ApiKeyService).issue({
+      userId: owner!.id,
+      userName: owner!.email,
+      name: "admin-api-test",
+      toolRole: "admin",
+    })
+  ).raw;
+  // The mock upstream is loopback; allow it explicitly in this one test DB.
+  await app
+    .get(RegistryRepository)
+    .setSetting("outbound.allowPrivateCidrs", '["127.0.0.1/32"]', "test");
+});
+
+afterAll(async () => {
+  vi.restoreAllMocks();
+  if (harness) await harness.close();
+});
+
+describe("AC-13 · 注册上游 → 命名空间工具 → 下线单个工具", () => {
+  it("注册 mock 上游后工具目录出现 mock__*，下线后 tools/call 返回 TOOL_NOT_FOUND", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            result: {
+              tools: [
+                { name: "customer.get", description: "get", inputSchema: { type: "object" } },
+                { name: "secret.token", description: "secret", inputSchema: { type: "object" } },
+              ],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+    const registered = await request(app.getHttpServer())
+      .post("/api/upstreams")
+      .set("Cookie", cookie)
+      .send({ name: "mock", url: "http://127.0.0.1:8788/mcp", sensitivity: "normal" });
+    expect(registered.status).toBe(201);
+    expect(registered.body.tools).toBe(2);
+
+    const tools = await request(app.getHttpServer()).get("/api/tools").set("Cookie", cookie);
+    const names = tools.body.map((tool: { name: string }) => tool.name);
+    expect(names).toContain("mock__customer.get");
+    expect(names).toContain("mock__secret.token");
+
+    const disabled = await request(app.getHttpServer())
+      .post("/api/tools/mock__customer.get/override")
+      .set("Cookie", cookie)
+      .send({ enabled: false });
+    expect(disabled.status).toBe(200);
+
+    const init = await request(app.getHttpServer())
+      .post("/mcp")
+      .set("Authorization", `Bearer ${mcwKey}`)
+      .send({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18" },
+      });
+    const sessionId = init.headers["mcp-session-id"];
+    const called = await request(app.getHttpServer())
+      .post("/mcp")
+      .set("Authorization", `Bearer ${mcwKey}`)
+      .set("Mcp-Session-Id", sessionId)
+      .send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "mock__customer.get", arguments: {} },
+      });
+    expect(called.status).toBe(200);
+    expect(called.body.result.isError).toBe(true);
+    expect(JSON.stringify(called.body.result.content)).toContain("TOOL_NOT_FOUND");
+  });
+});
+
+describe("AC-17 · 双通道 Guard", () => {
+  it("无 JWT 访问管理 API 401；API Key 进不了管理面；JWT 进不了 /mcp", async () => {
+    const server = app.getHttpServer();
+    expect((await request(server).get("/api/permissions/matrix")).status).toBe(401);
+    expect(
+      (
+        await request(server)
+          .get("/api/permissions/matrix")
+          .set("Authorization", `Bearer ${mcwKey}`)
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(server)
+          .post("/mcp")
+          .set("Cookie", cookie)
+          .send({ jsonrpc: "2.0", id: 1, method: "initialize" })
+      ).status,
+    ).toBe(401);
+  });
+});
+
+describe("S8 · 权限矩阵 / dryRun / 变更留痕 / 回滚", () => {
+  it("dryRun 不落库；保存产生变更记录；回滚恢复原规则", async () => {
+    const server = app.getHttpServer();
+    const matrix = await request(server).get("/api/permissions/matrix").set("Cookie", cookie);
+    expect(matrix.status).toBe(200);
+    expect(matrix.body.rows.some((row: { role: string }) => row.role === "restricted")).toBe(true);
+
+    const original = await request(server).get("/api/roles/restricted/rules").set("Cookie", cookie);
+    expect(original.status).toBe(200);
+
+    const dry = await request(server)
+      .put("/api/roles/restricted/rules")
+      .set("Cookie", cookie)
+      .send({ rules: [{ effect: "allow", pattern: "*" }], dryRun: true });
+    expect(dry.status).toBe(200);
+    expect(dry.body.dryRun).toBe(true);
+    expect(dry.body.preview.nextCount).toBeGreaterThan(dry.body.preview.currentCount);
+    const afterDry = await request(server).get("/api/roles/restricted/rules").set("Cookie", cookie);
+    expect(afterDry.body).toEqual(original.body);
+
+    const saved = await request(server)
+      .put("/api/roles/restricted/rules")
+      .set("Cookie", cookie)
+      .send({ rules: [{ effect: "allow", pattern: "*" }] });
+    expect(saved.status).toBe(200);
+    const afterSave = await request(server)
+      .get("/api/roles/restricted/rules")
+      .set("Cookie", cookie);
+    expect(afterSave.body).not.toEqual(original.body);
+
+    const changes = await request(server)
+      .get("/api/changes?targetType=role_rules")
+      .set("Cookie", cookie);
+    expect(changes.status).toBe(200);
+    const record = changes.body.find((row: { action: string }) => row.action === "update");
+    expect(record).toBeTruthy();
+
+    const rolled = await request(server)
+      .post("/api/roles/restricted/rules/rollback")
+      .set("Cookie", cookie)
+      .send({ changeId: record.id });
+    expect(rolled.status).toBe(200);
+    const afterRollback = await request(server)
+      .get("/api/roles/restricted/rules")
+      .set("Cookie", cookie);
+    expect(afterRollback.body).toEqual(original.body);
+  });
+});
+
+describe("S8 · 报表与设置", () => {
+  it("overview 给出真 p95 与 RBAC 影子模式统计；timeseries 补齐零桶", async () => {
+    const server = app.getHttpServer();
+    const overview = await request(server).get("/api/stats/overview?days=1").set("Cookie", cookie);
+    expect(overview.status).toBe(200);
+    expect(overview.body).toHaveProperty("p95ByUpstream");
+    expect(overview.body).toHaveProperty("rbacMode");
+
+    const timeseries = await request(server)
+      .get("/api/stats/timeseries?days=1&bucket=hour")
+      .set("Cookie", cookie);
+    expect(timeseries.status).toBe(200);
+    expect(timeseries.body.length).toBeGreaterThan(20);
+    expect(timeseries.body[0]).toHaveProperty("failPct");
+  });
+
+  it("设置白名单：未知 key / 非法值被拒，合法值热生效并留痕", async () => {
+    const server = app.getHttpServer();
+    expect((await request(server).get("/api/settings").set("Cookie", cookie)).status).toBe(200);
+    expect(
+      (await request(server).put("/api/settings/nope").set("Cookie", cookie).send({ value: "x" }))
+        .body.ok,
+    ).toBe(false);
+    expect(
+      (
+        await request(server)
+          .put("/api/settings/gateway.timeoutMs")
+          .set("Cookie", cookie)
+          .send({ value: "0" })
+      ).body.ok,
+    ).toBe(false);
+    const ok = await request(server)
+      .put("/api/settings/gateway.timeoutMs")
+      .set("Cookie", cookie)
+      .send({ value: "25000" });
+    expect(ok.body.ok).toBe(true);
+  });
+});

@@ -24,9 +24,10 @@ const preview: Preview = {
   parameters: {
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     a11y: {
-      // Report violations in the test run rather than failing on the first one,
-      // so run-story-tests returns the full list to the agent in one pass.
-      test: "todo",
+      // B3a owns the component access contracts, so violations fail the story
+      // test instead of being reported as advisory. Axe still reports every
+      // violation in one pass; this only changes the exit code.
+      test: "error",
     },
   },
   globalTypes: {

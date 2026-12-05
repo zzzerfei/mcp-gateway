@@ -1,0 +1,167 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
+import { CurrentUser } from "../auth/decorators.ts";
+import { JwtGuard } from "../auth/guards.ts";
+import type { TokenPayload } from "../auth/auth.service.ts";
+import { RbacService } from "../auth/rbac.service.ts";
+import { ErrorCode, GatewayToolError } from "../common/errors.ts";
+import type { UpstreamRecord } from "../domain.ts";
+import { ToolRegistryService, type ToolDef } from "../gateway/registry.service.ts";
+import { checkUpstreamUrlResolved } from "../gateway/ssrf.ts";
+import { ChangeLogService } from "../governance/change-log.service.ts";
+import type { GovernanceState } from "../governance/state.ts";
+import { GOVERNANCE_STATE } from "../governance/tokens.ts";
+import { RegistryRepository } from "../repositories/registry-repository.ts";
+import type { OverrideToolDto, PreviewRulesDto, RegisterUpstreamDto } from "../schemas/admin.ts";
+
+const LIST_CHANGED = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
+
+@ApiTags("Admin")
+@UseGuards(JwtGuard)
+@Controller("api")
+export class AdminController {
+  constructor(
+    private readonly registryRepo: RegistryRepository,
+    private readonly registry: ToolRegistryService,
+    private readonly rbac: RbacService,
+    private readonly changes: ChangeLogService,
+    @Inject(GOVERNANCE_STATE) private readonly state: GovernanceState,
+  ) {}
+
+  @Get("tools")
+  tools(): Array<{ name: string; description: string; inputSchema: unknown }> {
+    return this.registry.listFor(new Set(this.registry.allToolNames()));
+  }
+
+  @Post("tools/:name/override")
+  @HttpCode(HttpStatus.OK)
+  async override(
+    @Param("name") name: string,
+    @Body() dto: OverrideToolDto,
+    @CurrentUser() user: TokenPayload,
+  ): Promise<{ ok: boolean }> {
+    const before = this.registry.getOverride(name);
+    const ok = await this.registry.applyOverride(name, dto);
+    if (ok) {
+      await this.changes.record({
+        ts: Date.now(),
+        actor: user.email,
+        actorIp: "",
+        targetType: "tool_override",
+        targetId: name,
+        action: "update",
+        before: before ?? null,
+        after: dto,
+        diffSummary: `override ${name}`,
+      });
+      this.state.broadcast("message", LIST_CHANGED);
+    }
+    return { ok };
+  }
+
+  @Post("rbac/preview")
+  @HttpCode(HttpStatus.OK)
+  preview(@Body() dto: PreviewRulesDto): string[] {
+    return [...this.rbac.computeWithRules(dto.rules, this.registry.allToolNames())].sort();
+  }
+
+  @Get("upstreams")
+  upstreams(): Promise<UpstreamRecord[]> {
+    return this.registryRepo.listUpstreams();
+  }
+
+  @Post("upstreams")
+  @HttpCode(HttpStatus.CREATED)
+  async register(
+    @Body() dto: RegisterUpstreamDto,
+    @CurrentUser() user: TokenPayload,
+  ): Promise<{ name: string; tools: number }> {
+    const policy = {
+      mode:
+        ((await this.registryRepo.getSetting("outbound.mode")) ?? "blocklist") === "allowlist"
+          ? ("allowlist" as const)
+          : ("blocklist" as const),
+      allowedCidrs: parseCidrs(await this.registryRepo.getSetting("outbound.allowedCidrs")),
+      allowPrivateCidrs: parseCidrs(
+        await this.registryRepo.getSetting("outbound.allowPrivateCidrs"),
+      ),
+    };
+    const safe = await checkUpstreamUrlResolved(dto.url, policy);
+    if (!safe.ok) throw new GatewayToolError(ErrorCode.FORBIDDEN, safe.reason ?? "出站地址被拒绝");
+
+    const response = await fetch(dto.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok)
+      throw new GatewayToolError(ErrorCode.UPSTREAM_ERROR, `上游 HTTP ${response.status}`);
+    const payload = (await response.json()) as { result?: { tools?: ToolDef[] } };
+
+    await this.registryRepo.upsertUpstream(dto.name, dto.url, dto.sensitivity);
+    await this.registry.refreshUpstream(dto.name, payload.result?.tools ?? [], dto.sensitivity);
+    await this.changes.record({
+      ts: Date.now(),
+      actor: user.email,
+      actorIp: "",
+      targetType: "upstream",
+      targetId: dto.name,
+      action: "create",
+      before: null,
+      after: { name: dto.name, url: dto.url, tools: payload.result?.tools?.length ?? 0 },
+      diffSummary: `register ${dto.name}`,
+    });
+    this.state.broadcast("message", LIST_CHANGED);
+    return { name: dto.name, tools: payload.result?.tools?.length ?? 0 };
+  }
+
+  @Delete("upstreams/:name")
+  @HttpCode(HttpStatus.OK)
+  async disable(
+    @Param("name") name: string,
+    @CurrentUser() user: TokenPayload,
+  ): Promise<{ ok: boolean }> {
+    const existing = await this.registryRepo.upstreamByName(name);
+    if (!existing) return { ok: false };
+    await this.registryRepo.setUpstreamEnabled(name, false);
+    await this.registry.removeUpstream(name);
+    await this.changes.record({
+      ts: Date.now(),
+      actor: user.email,
+      actorIp: "",
+      targetType: "upstream",
+      targetId: name,
+      action: "disable",
+      before: existing,
+      after: { ...existing, enabled: false },
+      diffSummary: `disable ${name}`,
+    });
+    this.state.broadcast("message", LIST_CHANGED);
+    return { ok: true };
+  }
+}
+
+function parseCidrs(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}

@@ -9,13 +9,15 @@
     "isolatedModules": true,
     "noEmit": true,
     "strict": true,
+    "strictPropertyInitialization": false,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    // `wrangler types` generates worker-configuration.d.ts (runtime types +
-    // a global `Env` from the bindings) and supersedes @cloudflare/workers-types.
-    // Rerun it after editing wrangler.jsonc.
-    "types": ["node", "@cloudflare/vitest-pool-workers/types"]
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "types": ["node"]
   },
-  "include": ["src", "test", "vitest.config.ts", "worker-configuration.d.ts"]
+  "include": ["src", "test", "drizzle.config.ts", "vitest.config.ts"]
 }

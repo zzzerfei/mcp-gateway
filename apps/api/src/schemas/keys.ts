@@ -1,0 +1,14 @@
+import { z } from "zod";
+import { createZodDto } from "./zod-dto.ts";
+
+export const IssueKeySchema = z.object({
+  name: z.string().min(1).max(80).describe("Key 用途命名"),
+  toolRole: z.string().min(1).describe("数据面工具角色"),
+  expiresInDays: z.number().int().positive().nullable().optional(),
+});
+export const RotateKeySchema = z.object({
+  graceMs: z.number().int().min(0).max(86_400_000).default(0).describe("旧 Key 宽限期（毫秒）"),
+});
+
+export class IssueKeyDto extends createZodDto(IssueKeySchema) {}
+export class RotateKeyDto extends createZodDto(RotateKeySchema) {}

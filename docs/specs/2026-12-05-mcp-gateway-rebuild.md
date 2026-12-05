@@ -127,7 +127,28 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 - **AC-20** `docker compose up -d` 后 `/healthz` 返回 200，前端可访问，无需任何付费服务。〔覆盖 US-32〕
   - **怎么验**：人工走查：在一台干净服务器上按 README 执行一条命令并访问。
 
-**AC-UI-1**（占位）走查线框图与高保真图核对信息结构与样式。阶段 3 定稿后回补具体条目。
+### UI/UX 还原度验收（AC-UI）
+
+> 视觉真源：**A · Obsidian Glass**（根 `DESIGN.md`）+ `design-refs/wireframe-*.png`（信息结构）+ `design-refs/hifi-A-dark.png` / `hifi-A-light.png`（样式真源，亮暗两套）。手段固定为 **storybook mcp + chrome-devtools**，结果写进开发完成报告。任一条不通过，功能测试全绿也不能进下一批。
+
+- **AC-UI-1** 应用外壳：左侧栏 248 / 收起 76 + 10 个中文导航；顶栏页面标题 + 健康 chip + 用户菜单（邮箱 + `admin_role`，不是静态的 admin/管理员）+ 退出。〔对照 wireframe 与 hifi-A〕
+  - **怎么验**：Storybook `PageShell` 亮/暗 story + chrome-devtools 1440×900 实拍。
+- **AC-UI-2** 登录页：邮箱 + 密码 / 邮箱验证码两种登录；发送验证码倒计时；错误态；首次登录强制改密；JWT httpOnly Cookie。**不使用旧线框 S1 的 Admin Token 表单**——Dec 5 spec 的鉴权模型为准。
+  - **怎么验**：Storybook `LoginPage` 的 default / code-sent / error / force-change 四个 story + chrome-devtools 对照。
+- **AC-UI-3** 权限矩阵 + 影响面预演抽屉：角色列表、规则行（deny/allow、pattern、memo、未保存态）、412/430/7、7d 影响带、gained/lost chips、受影响 Key、应用/回滚；抽屉盖在当前页上，不是新路由。
+  - **怎么验**：Storybook `PermissionsPage` / `ImpactPreviewDrawer` 的 play() + chrome-devtools 对照 wireframe S3 与 hifi-A。
+- **AC-UI-4** 工具目录影响徽章 + hover 浮层：每行徽章、命中链、近 1h 拦截、跳权限页；浮层只读；上游只出现 HTTP（不出现 stdio）。
+  - **怎么验**：Storybook `ToolTable` / `ImpactPopover` 的 play() + chrome-devtools 对照 wireframe S2④ / S3④。
+- **AC-UI-5** 六个核心页 + 四个运维页至少各一屏还原：Dashboard / Upstreams / Tools / Permissions / Keys / Audit / Breaker / Reports / Changes / Backups；Backups 不得承诺自动 cron（不在范围内），只展示手动备份 + 历史。
+  - **怎么验**：每页一个 story + chrome-devtools 截图；对照 wireframe 对应场景与 hifi-A。
+- **AC-UI-6** 亮/暗双主题 token：颜色只走 token、无硬编码 hex；正文对比度 ≥4.5:1；`pnpm tokens:check` 通过；亮色主操作是墨色、暗色是白色。
+  - **怎么验**：`pnpm tokens:check` + Storybook 主题切换 story + 两套 chrome-devtools 截图逐项核对。
+- **AC-UI-7** 响应式：1440 与 390/320 宽；无横向滚动；移动端 4 tab + 更多；表格转卡片；抽屉全屏化。
+  - **怎么验**：chrome-devtools 两档宽度实测，记录 `scrollWidth === viewport width`；对照 wireframe S6 / S7④。
+- **AC-UI-8** 可访问性与状态：键盘可达、aria-label、焦点陷阱、状态不只靠颜色、`prefers-reduced-motion`。
+  - **怎么验**：Storybook addon-a11y + 键盘走查清单（Tab / Esc / 焦点归还）+ 对比度抽查。
+- **AC-UI-9** 范围一致性：仅 HTTP 上游；不做多租户 / SSO / 计费 / Grafana / IM / 备份 cron；数据面 `tool_role` 与控制面 `admin_role` 在界面上不混用。
+  - **怎么验**：chrome-devtools 走查十个页面 + 上游表单 + 用户菜单，逐条对照「不在范围内」清单。
 
 ## 测试决策
 
@@ -218,25 +239,32 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 - 验收标准：AC-3、AC-4、AC-5、AC-13、AC-17 的后台/纯函数断言；BOT-2、BOT-4 的治理行为。
 - 交接物：完整治理链 + 管理面 API + 审计/脱敏 + 变更留痕 + `test:all` 后端全绿。
 
-**批次 3：组件三层（basics / composites / business）**
+**批次 3a：basics + Storybook 基建**
 
-- Goal：按 `DESIGN.md`（B1 后定稿的亮暗双主题）搭出组件库，每个组件配 story 与 `play()` 测试。
-- 输入：阶段 3 产出的线框图（信息结构）与高保真图（样式真源，亮暗两套）——路径在 docrefs 中逐个列出；`DESIGN.md` 的组件清单。
-- 验收标准：组件 story 的 `play()` 行为与 a11y 断言全绿；`pnpm test:stories`。
-- 交接物：组件库 + stories + tokens 对齐的 `DESIGN.md`。
+- Goal：把 A · Obsidian Glass 的 tokens 落进 Tailwind；交付 18 个 basics（Button / IconButton / TextInput / Select / Checkbox / SegmentedControl / Tag / Tooltip / Modal / Drawer / Table / Pagination / FormField / CodeBlock / CopyButton / Divider / UserChip / StatusDot），每个配 story 与 `play()`/a11y 断言；顺手修掉 `apps/web` 的 `routeTree.gen.ts` typecheck 阻塞。
+- 输入：`DESIGN.md`（A，组件清单 + 亮暗 token）；`design-refs/hifi-A-dark.png` 与 `design-refs/hifi-A-light.png`（样式真源）；现有 Storybook 配置；`CONTEXT.md` 组件分层。**本批不需要线框图。**
+- 验收标准：`pnpm tokens:check` 通过；`pnpm --filter @app/web typecheck` 通过；`pnpm --filter @app/web test:stories`（basics 全部 story）通过；AC-UI-6、AC-UI-8。
+- 交接物：18 个 basics + stories + 可跑的 Storybook + `routeTree.gen.ts` 修复 + tokens 在 `apps/web` 生效。
+
+**批次 3b：composites + business + AppShell**
+
+- Goal：交付 18 个 composites + 16 个 business 组件与 `PageShell` / `SideNav` / `UserChip`，每个 story 带 `play()` 与 a11y；组件库在此冻结。
+- 输入：B3a 交接的 basics + Storybook；`DESIGN.md`；`design-refs/wireframe-*.png`（信息结构）；`design-refs/hifi-A-dark.png` / `hifi-A-light.png`（样式真源）。
+- 验收标准：`pnpm --filter @app/web test:stories` 全绿；AC-UI-1（外壳）、AC-UI-3 / AC-UI-4 的组件级断言、AC-UI-6、AC-UI-8。
+- 交接物：冻结的组件库（composites / business / AppShell）+ stories + 亮暗双主题可切换。
 
 **批次 4：六个治理核心页 + 登录 + 对接层**
 
 - Goal：拼出 Dashboard / Upstreams / Tools / Permissions / Keys / Audit 六页与登录，使 BOT-1～BOT-5 全绿。
-- 输入：线框图与高保真图路径；B1/B2 交接的 OpenAPI 契约；B3 交接的组件库。
-- 验收标准：AC-17、AC-20；BOT-1～BOT-5；AC-UI-n（阶段 3 定稿后回补的还原度断言）。
+- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；B1/B2 交接的 OpenAPI 契约；B3b 交接的组件库；Dec 5 spec 的多用户鉴权模型（登录页以本 spec 为准，不照旧线框的 Admin Token）。
+- 验收标准：AC-17、AC-20；BOT-1～BOT-5；AC-UI-2～AC-UI-5。
 - 交接物：六个核心页 + 登录 + 对接层 + e2e 用例 + UI 还原度走查结论。
 
 **批次 5：四个运维页 + 部署 + course/ADR 回写**
 
 - Goal：补 Breaker / Reports / Changes / Backups 四页，完成 Docker Compose 部署与讲义/ADR 定稿。
-- 输入：线框图与高保真图路径；前四批交接的全部产物。
-- 验收标准：AC-UI-n（运维页）；AC-20 部署断言；course 13 站讲义与 ADR 0003/0004 与实现一致。
+- 输入：`design-refs/wireframe-*.png` 与 `hifi-A-*.png`；前四批交接的全部产物。
+- 验收标准：AC-UI-5（运维页）、AC-UI-7；AC-20 部署断言；course 13 站讲义与 ADR 0003/0004 与实现一致。
 - 交接物：可一键部署的全栈 + 13 站讲义 + ADR + 最终 README。
 
 ## 不在范围内

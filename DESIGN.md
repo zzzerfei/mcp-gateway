@@ -1,56 +1,52 @@
 ---
 version: "alpha"
-name: "AI Native Fullstack Template · Phosphor"
-description: "模板自带的示例设计系统（TodoList），终端原生的视觉语言：等宽字体承载数据、磷光绿承担行动、深碳蓝黑承担底噪。遵循 60-30-10 法则：中性色梯度（bg-layout / bg-container / bg-elevated）承担 60% 基调，文字梯度与边框构成 30% 骨架，磷光绿主色与四大功能色刻意控制在 10% 以内。每个语义槽有亮/暗两份取值（见 ADR 0002）。"
+name: "MCP 网关 · Obsidian Glass (黑曜玻璃)"
+description: "暗色玻璃质感的治理控制台：近黑底噪、半透明白色面板、细白描边；主操作在暗色下是白色实心、亮色下是墨色实心，数据用等宽字体，状态色只在必要时出现。遵循 60-30-10 法则：中性色承担 60%，文字与边框承担 30%，主色与状态色控制在 10% 以内。"
 
-# 严格的语义化 Token 配置 (遵循 W3C Token 影子规范)
-#
-# 结构约定：每个颜色槽下有 light / dark 两个子键。
-# `pnpm tokens` 会把 colors.X.Y.light 生成为 --color-X-Y，
-# 把 colors.X.Y.dark 生成为 --color-X-Y-dark，供 Tailwind 的
-# `@custom-variant dark` 消费。不要只写一份值。
+# 严格的语义化 Token 配置 (W3C Token 影子规范)
+# 每个颜色槽都有 light / dark 两份取值；不要只写一份。
 colors:
   primary:
-    6: { light: "#12874F", dark: "#3DD68C" }
-    5: { light: "#16A05E", dark: "#5FE3A3" }
-    7: { light: "#0E6B3F", dark: "#26B873" }
-    1: { light: "#E3F6EC", dark: "#0E2A1E" }
+    "6": { light: "#111820", dark: "#F2F5F8" }
+    "5": { light: "#2A3644", dark: "#FFFFFF" }
+    "7": { light: "#0B1117", dark: "#D7DEE7" }
+    "1": { light: "#E8EDF3", dark: "#1B222B" }
   secondary:
-    6: { light: "#6D46D9", dark: "#A78BFA" }
-    5: { light: "#7F5CE4", dark: "#BCA5FC" }
-    7: { light: "#5A35BC", dark: "#8B6AE8" }
-    1: { light: "#EFEAFC", dark: "#1F1A33" }
+    "6": { light: "#64748B", dark: "#7C8FA3" }
+    "5": { light: "#7C8DA3", dark: "#94A7BA" }
+    "7": { light: "#4B5A6B", dark: "#66798C" }
+    "1": { light: "#EEF2F6", dark: "#1A222B" }
   neutral:
-    bg-layout: { light: "#F2F4F7", dark: "#12161C" }
-    bg-container: { light: "#FFFFFF", dark: "#171C23" }
-    bg-elevated: { light: "#E9EDF2", dark: "#1E242D" }
-    border: { light: "#D2D8E0", dark: "#2A313C" }
-    divider: { light: "#E2E6EC", dark: "#222831" }
-    text-primary: { light: "#1A2029", dark: "#D3DAE2" }
-    text-secondary: { light: "#4A5563", dark: "#AAB4C0" }
-    text-tertiary: { light: "#6B7686", dark: "#8B96A5" }
-    text-disabled: { light: "#9AA3B0", dark: "#586477" }
+    "bg-layout": { light: "#F3F5F8", dark: "#07090C" }
+    "bg-container": { light: "#FFFFFF", dark: "#10141A" }
+    "bg-elevated": { light: "#E9EDF2", dark: "#171D26" }
+    "border": { light: "#D5DCE5", dark: "#2A323D" }
+    "divider": { light: "#E4E9EF", dark: "#20262F" }
+    "text-primary": { light: "#141A21", dark: "#E8EDF3" }
+    "text-secondary": { light: "#4C5866", dark: "#AAB6C4" }
+    "text-tertiary": { light: "#6F7B89", dark: "#7F8B9A" }
+    "text-disabled": { light: "#9AA5B1", dark: "#586472" }
   status:
     success:
-      1: { light: "#E3F6EC", dark: "#0E2A1E" }
-      6: { light: "#12874F", dark: "#3DD68C" }
-      7: { light: "#0E6B3F", dark: "#26B873" }
+      1: { light: "#E6F6EC", dark: "#0F2A20" }
+      6: { light: "#1E7A46", dark: "#4ADE80" }
+      7: { light: "#166138", dark: "#22C55E" }
     warning:
-      1: { light: "#FDF3E2", dark: "#2E2410" }
-      6: { light: "#A9700F", dark: "#E5A13A" }
-      7: { light: "#8A5A0B", dark: "#C9861F" }
+      1: { light: "#FCF1DC", dark: "#2E2410" }
+      6: { light: "#A9700F", dark: "#F5B544" }
+      7: { light: "#8A5A0B", dark: "#D99A2B" }
     error:
-      1: { light: "#FCEBEC", dark: "#331519" }
-      6: { light: "#C4363B", dark: "#F2555A" }
-      7: { light: "#A32B2F", dark: "#D93B41" }
+      1: { light: "#FBEAEA", dark: "#331519" }
+      6: { light: "#B42318", dark: "#FF6B6B" }
+      7: { light: "#912018", dark: "#E5484D" }
     info:
-      1: { light: "#E7F1FA", dark: "#0F2537" }
-      6: { light: "#1F6FA8", dark: "#4EA8E8" }
-      7: { light: "#185887", dark: "#3189CC" }
+      1: { light: "#E8F1FA", dark: "#10263A" }
+      6: { light: "#1F6FA8", dark: "#6EA8FE" }
+      7: { light: "#185887", dark: "#4D8DE8" }
 
 typography:
   font-family: "'JetBrains Mono', 'SF Mono', Menlo, 'PingFang SC', monospace"
-  font-family-ui: "-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
+  font-family-ui: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
   h1: { size: "28px", weight: "500", line-height: "36px" }
   h2: { size: "22px", weight: "500", line-height: "30px" }
   h3: { size: "17px", weight: "500", line-height: "25px" }
@@ -67,233 +63,318 @@ spacing:
   xxl: "48px"
 
 rounded:
-  sm: "4px"      # 按钮、输入框、标签
-  md: "6px"      # 卡片、弹窗
-  lg: "8px"      # 大容器、抽屉
-  full: "9999px" # 头像、胶囊按钮
+  sm: "6px"     # 按钮、输入框、标签
+  md: "12px"     # 卡片、弹窗
+  lg: "16px"     # 大容器、抽屉
+  full: "9999px" # 头像、胶囊
 
-# 组件清单。一个组件一个条目，同一功能含义的不同形态写成它的 variants，
-# 不要拆成 button-primary / button-danger 这样的平行组件。
+# 行为原语：Radix UI（已安装 radix-ui）。Dialog / AlertDialog / Popover / Tooltip /
+# Select / Checkbox / ToggleGroup / DropdownMenu / Toast / ScrollArea 的行为与无障碍
+# 交给它；Basics 只负责 token 化样式与 variants。不引入 Ant Design / MUI。
+# 组件清单。按 basics / composites / business 三类组织；
+# 同一功能含义的不同形态写成 variants，不要拆成平行组件。
 components:
   basics:
     Button:
-      description: "最小可点击单元。所有触发动作的地方都用它，不要另造按钮。"
-      variants:
-        primary:
-          bg: "colors.primary.6"
-          text: "colors.neutral.bg-layout"
-          hover-bg: "colors.primary.5"
-          active-bg: "colors.primary.7"
-        subtle:
-          bg: "transparent"
-          text: "colors.neutral.text-secondary"
-          hover-bg: "colors.neutral.bg-elevated"
-        danger:
-          bg: "colors.status.error.6"
-          text: "colors.neutral.bg-layout"
-          hover-bg: "colors.status.error.7"
-      sizes:
-        sm: { padding: "spacing.xs spacing.sm" }
-        md: { padding: "spacing.sm spacing.md" }
+      description: "最小可点击单元；主/次/幽灵/危险/安静危险。"
+      variants: [primary, secondary, ghost, danger, quiet-danger]
+      sizes: [sm, md]
+      states: [hover, active, disabled, loading]
       radius: "rounded.sm"
     IconButton:
-      description: "只有图标、无文字的按钮，用于行内次要动作（如删除一条 todo）。必须有 aria-label。"
-      text: "colors.neutral.text-tertiary"
-      hover-text: "colors.status.error.6"
-      radius: "rounded.sm"
+      description: "只有图标、无文字的行内次要动作；必须有 aria-label。"
+      variants: [neutral, danger]
+      sizes: [sm, md]
+      states: [hover, disabled]
     TextInput:
-      description: "单行文本输入。错误态由 error 提示驱动，不额外做一个组件。"
-      font-family: "typography.font-family"
-      border: "colors.neutral.border"
-      placeholder: "colors.neutral.text-disabled"
-      focus-border: "colors.primary.6"
-      radius: "rounded.sm"
-      states:
-        error:
-          border: "colors.status.error.6"
-          message-text: "colors.status.error.6"
+      description: "单行文本输入；搜索框是它的 search variant。"
+      variants: [default, search]
+      sizes: [sm, md]
+      states: [focus, error, disabled]
+    Select:
+      description: "下拉选择；筛选项用 filter variant，表单用 form variant。"
+      variants: [filter, form]
+      sizes: [sm, md]
+      states: [focus, disabled]
     Checkbox:
-      description: "勾选框。"
-      accent: "colors.primary.6"
-      border: "colors.neutral.border"
-    ThemeSwitch:
-      description: "三态主题切换：亮 / 暗 / 跟随系统。无领域知识，任何产品可复用。取值为 system 时挂 matchMedia 监听器跟随系统变化；选择持久化到 localStorage。见 ADR 0002。"
-      bg: "colors.neutral.bg-container"
-      border: "colors.neutral.border"
-      radius: "rounded.sm"
-      states:
-        light: { text: "colors.neutral.text-secondary" }
-        dark: { text: "colors.neutral.text-secondary" }
-        system: { text: "colors.neutral.text-secondary" }
-        active: { bg: "colors.primary.1", text: "colors.primary.6" }
+      description: "勾选框；用于「仅看已覆写」这类布尔筛选。"
+      variants: [default]
+      sizes: [sm]
+      states: [checked, unchecked, disabled]
+    SegmentedControl:
+      description: "互斥分段切换；模式/视图/时间范围。"
+      variants: [default, compact]
+      sizes: [md]
+      states: [selected]
+    Tag:
+      description: "状态标签；在线/下线/敏感/健康/降级/熔断。"
+      variants: [neutral, success, warning, danger, info, outline]
+      sizes: [sm, md]
+      states: [default]
+    Tooltip:
+      description: "长文本与截断名称的全称提示；只读。"
+      variants: [text, rich]
+      sizes: [sm]
+      states: [open]
+    Modal:
+      description: "模态弹窗；form 用于新增/编辑，confirm 用于慎重重操作。"
+      variants: [form, confirm]
+      sizes: [sm, md, lg]
+      states: [open]
+      radius: "rounded.md"
+    Drawer:
+      description: "右侧抽屉 / 移动端全屏；承载预演、审计详情等分支任务。"
+      variants: [right, full-screen-mobile]
+      sizes: [md, lg]
+      states: [open]
+      radius: "rounded.lg"
+    Table:
+      description: "数据表格；数字右对齐，长文本截断 + Tooltip。"
+      variants: [default, compact]
+      sizes: [md]
+      states: [row-hover, row-selected, row-alert]
+    Pagination:
+      description: "分页；simple 只留上一页/下一页，full 带页码。"
+      variants: [simple, full]
+      sizes: [sm]
+      states: [disabled]
+    FormField:
+      description: "标签 + 输入 + 提示；桌面右对齐标签，窄屏上下堆叠。"
+      variants: [right-label, top-label]
+      sizes: [md]
+      states: [error, disabled]
+    CodeBlock:
+      description: "等宽代码/JSON/密钥展示；只读，可复制。"
+      variants: [mono, plain]
+      sizes: [sm, md]
+      states: [default]
+    CopyButton:
+      description: "复制到剪贴板；成功后 2s 内显示已复制。"
+      variants: [icon, text]
+      sizes: [sm]
+      states: [idle, copied]
+    Divider:
+      description: "水平/垂直分隔线；只表达分组，不表达层级。"
+      variants: [horizontal, vertical]
+      sizes: [sm]
+      states: [default]
+    UserChip:
+      description: "顶栏用户：邮箱 + admin_role（owner/admin/viewer）；compact 用于窄屏。"
+      variants: [full, compact]
+      sizes: [sm]
+      states: [default]
+    StatusDot:
+      description: "健康度圆点；颜色 + 文本同时出现，不只靠颜色。"
+      variants: [healthy, degraded, breaker, offline]
+      sizes: [sm]
+      states: [default]
   composites:
+    SearchInput:
+      description: "TextInput(search) + 图标 + 清除；搜索条的唯一形态。"
+      variants: [default]
+      sizes: [md]
+      states: [focus, filled]
+    FilterBar:
+      description: "搜索 + 下拉 + 复选 + 查询/重置；筛选条件一行装下。"
+      variants: [default, compact]
+      sizes: [md]
+      states: [default]
+    MetricCard:
+      description: "单指标卡：数值 + 标签 + 可选趋势/告警。"
+      variants: [default, alert]
+      sizes: [sm, md]
+      states: [default]
+      radius: "rounded.md"
+    DataTable:
+      description: "Table + Pagination + 空/错/加载三态；页面级列表只用它。"
+      variants: [default, compact]
+      sizes: [md]
+      states: [loading, empty, error]
+      radius: "rounded.md"
+    FormModal:
+      description: "Modal(form) + FormField + 页脚动作；新增/编辑。"
+      variants: [default]
+      sizes: [md, lg]
+      states: [dirty, saving, error]
+    ConfirmDialog:
+      description: "Modal(confirm) + 同等权重的取消/确认；慎重重操作。"
+      variants: [default, danger]
+      sizes: [sm]
+      states: [default]
+    SidePanelDetail:
+      description: "Drawer + KeyValueList；审计/详情下钻。"
+      variants: [default]
+      sizes: [md, lg]
+      states: [loading, error]
+    DiffSummary:
+      description: "before/after 双栏对比；回滚确认与变更详情。"
+      variants: [default]
+      sizes: [md]
+      states: [default]
+    Chart:
+      description: "柱/线/迷你线/横向条；只读，空态与骨架屏齐全。"
+      variants: [bar, line, sparkline, horizontal]
+      sizes: [sm, md]
+      states: [empty, loading]
+    ChartCard:
+      description: "标题 + Chart + 图例/脚注；仪表盘与报表的图表容器。"
+      variants: [default]
+      sizes: [md]
+      states: [empty, loading]
+    KeyValueList:
+      description: "标签-值列表；审计详情、变更快照。"
+      variants: [default, compact]
+      sizes: [md]
+      states: [default]
     EmptyState:
-      description: "无数据时的占位：插画/图标 + 文案 + 可选的引导按钮。"
-      text: "colors.neutral.text-secondary"
-      border: "colors.neutral.border"
+      description: "图标/插图 + 一句解释 + 引导按钮；没有白屏。"
+      variants: [default, compact]
+      sizes: [md]
+      states: [default]
       radius: "rounded.md"
     ErrorBanner:
-      description: "行内错误提示条。用于「这一块加载失败了」这类有固定位置的错误。"
-      bg: "colors.status.error.1"
-      border: "colors.status.error.6"
-      text: "colors.status.error.6"
+      description: "有固定位置的错误条；错误原因 + 重试 + 出口。"
+      variants: [error, warning, info]
+      sizes: [md]
+      states: [default]
       radius: "rounded.md"
-    InlineCreateForm:
-      description: "就地新建：TextInput + 日期选择 + Button 的组合，不跳页。日期可选，不设也能提交。"
-      radius: "rounded.sm"
     Toast:
-      description: "全局反馈层，从屏幕边缘浮出。用于没有固定依附位置的反馈 —— 典型场景是乐观删除失败后回滚：那一行已经不在原位，行内提示无处可依附，这是它不能被 ErrorBanner 替代的原因。移动端底部弹出，桌面端右下角。"
-      bg: "colors.neutral.bg-elevated"
-      border: "colors.neutral.border"
+      description: "没有固定依附位置的反馈；成功/失败/信息。"
+      variants: [success, error, info]
+      sizes: [sm]
+      states: [open]
       radius: "rounded.md"
-      variants:
-        error: { accent: "colors.status.error.6" }
-        success: { accent: "colors.status.success.6" }
-        info: { accent: "colors.status.info.6" }
+    Skeleton:
+      description: "文本/卡片/图表/表格骨架；加载中先给结构。"
+      variants: [text, card, chart, table]
+      sizes: [md]
+      states: [default]
+    PageHeader:
+      description: "页面标题 + 说明 + 右侧动作；每页唯一。"
+      variants: [default, with-actions]
+      sizes: [md]
+      states: [default]
+    SideNav:
+      description: "品牌 + 10 个导航项 + 收起；桌面 248/76，移动 4 tab + 更多。"
+      variants: [expanded, collapsed]
+      sizes: [md]
+      states: [active]
+    PageShell:
+      description: "SideNav + 顶栏（标题 / 健康 chip / 刷新 / 用户菜单（邮箱 + admin_role）/ 退出）+ 滚动主区。"
+      variants: [desktop, mobile]
+      sizes: [md]
+      states: [default]
   business:
-    TodoItem:
-      description: "一条待办。完成态与紧急度都是它的 variant，不是另一个组件。左侧 3px 色条表达紧急度，日期徽章显示截止日期。"
-      bg: "colors.neutral.bg-container"
-      border: "colors.neutral.border"
-      font-family: "typography.font-family"
-      radius: "rounded.md"
-      variants:
-        overdue:
-          bar: "colors.status.error.6"
-          badge-bg: "colors.status.error.1"
-          badge-text: "colors.status.error.6"
-        due-today:
-          bar: "colors.primary.6"
-          badge-bg: "colors.neutral.bg-elevated"
-          badge-text: "colors.neutral.text-secondary"
-        normal:
-          badge-bg: "colors.neutral.bg-elevated"
-          badge-text: "colors.neutral.text-secondary"
-        done:
-          text: "colors.neutral.text-disabled"
-        focused:
-          bg: "colors.neutral.bg-elevated"
-          bar: "colors.secondary.6"
-    TodoStats:
-      description: "待办计数摘要：全部 / 进行中 / 已完成 / 逾期 + 完成率进度条。窄屏下四项换行为 2×2，不挤压。"
-      accent: "colors.primary.6"
-      text: "colors.neutral.text-secondary"
-      overdue-text: "colors.status.error.6"
-      radius: "rounded.md"
-    TodoFilterBar:
-      description: "筛选器。选中态是 variant，不是另一个组件。"
-      radius: "rounded.sm"
-      variants:
-        idle:
-          text: "colors.neutral.text-secondary"
-        active:
-          bg: "colors.primary.1"
-          text: "colors.primary.6"
-    TodoGroupHeader:
-      description: "时间分组的标题行（逾期 / 今天 / 本周 / 未安排）+ 计数 + 折叠箭头。分组是列表的组织轴，让「下一件做什么」不需要用户自己扫描。"
-      font-family: "typography.font-family"
-      variants:
-        overdue: { text: "colors.status.error.6" }
-        today: { text: "colors.neutral.text-primary" }
-        later: { text: "colors.neutral.text-tertiary" }
-    ActivityFeed:
-      description: "活动流列表（另一个数据源，独立模块）。"
-      font-family: "typography.font-family"
-      text: "colors.neutral.text-secondary"
-      timestamp-text: "colors.neutral.text-disabled"
+    ImpactBadge:
+      description: "工具名后的影响徽章「◈ N 规则」；warn 变体带 ⚠。"
+      variants: [neutral, warn]
+      sizes: [sm]
+      states: [hover, active]
+    ImpactPopover:
+      description: "hover 徽章弹出的只读浮层：规则命中链 + 近 1h 拦截 + 跳权限页。"
+      variants: [allowed, denied]
+      sizes: [md]
+      states: [open]
+    ImpactPreviewDrawer:
+      description: "保存前的预演抽屉：前后可见数、7d 影响、gained/lost、受影响 Key、应用/回滚。"
+      variants: [dry-run, applied]
+      sizes: [lg]
+      states: [loading, empty, error]
+      radius: "rounded.lg"
+    RuleRow:
+      description: "一条 RBAC 规则：effect + pattern + memo + 排序把手；dirty 态标未保存。"
+      variants: [deny, allow]
+      sizes: [md]
+      states: [default, dirty, error]
+    RoleList:
+      description: "角色列表：规则数/Key 数/内置标记；选中态。"
+      variants: [default]
+      sizes: [md]
+      states: [active, builtin]
+    ToolTable:
+      description: "按上游分组的工具表；影响徽章、限流、上下线、覆写。窄屏转卡片。"
+      variants: [desktop-table, mobile-card]
+      sizes: [md]
+      states: [enabled, offline, sensitive]
+    UpstreamStatusCard:
+      description: "上游健康卡：健康/降级/熔断/已下线 + 连续失败 + 恢复倒计时。"
+      variants: [healthy, degraded, breaker, offline]
+      sizes: [md]
+      states: [default]
+    AuditTable:
+      description: "审计列表：时间/事件/使用者/工具/结果/敏感；行详情。"
+      variants: [call, rbac-would-forbid]
+      sizes: [md]
+      states: [default, alert]
+    AuditDetailDrawer:
+      description: "单次调用详情：Key、参数摘要、脱敏、错误原文、safeMessage。"
+      variants: [call, forbidden]
+      sizes: [lg]
+      states: [default]
+      radius: "rounded.lg"
+    ChangeTable:
+      description: "变更记录：操作人/对象/动作/摘要/回滚入口。"
+      variants: [update, revoke, rollback]
+      sizes: [md]
+      states: [default]
+    RollbackDialog:
+      description: "回滚确认：当前 vs 回滚后、受影响调用/Key、同等权重按钮。"
+      variants: [dry-run, confirmed]
+      sizes: [md]
+      states: [default]
+    BreakerStateCard:
+      description: "熔断状态卡：closed/half-open/open + 连续失败 + 最近事件。"
+      variants: [closed, half-open, open]
+      sizes: [md]
+      states: [default]
+    BackupSummary:
+      description: "备份摘要卡：下次执行/最近成功/最近失败。"
+      variants: [ok, failed, running]
+      sizes: [md]
+      states: [default]
+    KeyRevealDialog:
+      description: "签发/轮换后的明文展示；只出现一次，复制 + 强提示。"
+      variants: [issue, rotate]
+      sizes: [md]
+      states: [default]
+    HealthChip:
+      description: "顶栏健康 chip：运行中/不可达 + 工具数；顶栏唯一。"
+      variants: [healthy, unreachable]
+      sizes: [sm]
+      states: [default]
+    ReportCard:
+      description: "报表图表卡：调用量/失败率/敏感触达/上游 P95。"
+      variants: [trend, failure, sensitive, p95]
+      sizes: [md]
+      states: [empty, loading]
 ---
 
-# AI Native Fullstack Template Design System · Phosphor
-
-> 这份文件是**设计令牌的唯一真源**。`apps/web/src/styles.css` 的 `@theme` 块由
-> `pnpm tokens` 从上面的 front matter 生成 —— 不要手改 `@theme`，也不要在组件里
-> 硬编码颜色值。`pnpm tokens:check` 会在 `test:all` 里拦下漂移。
->
-> 这是**模板自带的示例**设计系统。基于本模板起新项目时，跑一次 `design-system`
-> skill 重新定稿，再 `pnpm tokens` 同步。
-
-## 0. 这套系统的性格
-
-**终端原生（terminal-native）。** 三个决定共同构成它：
-
-- **等宽字体承载数据** —— 待办标题、日期徽章、计数、活动流都用 `font-family`
-  （JetBrains Mono）。收益不是装饰性的：**列表里的日期和数字天然纵向对齐**，
-  不需要额外的对齐规则。散文性质的说明文字用 `font-family-ui`。
-- **磷光绿是唯一的行动色** —— `primary.6` 只用于主操作、激活态、进度。
-  强调预算刻意留有余量，因为终端类界面本身会出现大量彩色输出。
-- **紫罗兰只做「你在哪」** —— `secondary.6` **不是**第二个品牌色，它专门标记
-  当前焦点行。和绿色语义不冲突：绿说「今天要做」，紫说「你正看着这个」。
-
-圆角刻意小（4/6/8）—— 这是技术感的来源之一，不要为了「柔和一点」调大。
+# MCP 网关 · Obsidian Glass (黑曜玻璃)
 
 ## 1. Overview & Color Palette Strategy
-
-- **60% Dominant（中性底色）**：`bg-layout` 大背景 + `bg-container` 卡片 +
-  `bg-elevated` 悬浮/选中面。三层中性色的差异刻意做得很微妙（暗色下对比度约 1.1:1），
-  层次靠边框而非明度跳变来表达。
-- **30% Secondary（结构信息）**：四级文字梯度（primary / secondary / tertiary /
-  disabled）与 `border`、`divider` 构成骨架。
-- **10% Accent（行动与反馈）**：`primary.6` 用于主操作与激活态；四个功能色只在系统
-  给出明确反馈时出现，面积严格克制。
-
-色阶约定（Ant 风格）：**6 = 常态，5 = Hover，7 = Active/按下，1 = 浅色背景**。
-新增颜色时按这个位次推导，不要另立命名。
-
-### 亮/暗双值
-
-**每个颜色槽有 `light` 与 `dark` 两份取值。** 这是本设计系统的结构性约束，
-理由与实现代价见 [ADR 0002](docs/adr/0002-dark-mode-class-strategy.md)。
-
-两件事必须一起做，不能只改一边：
-
-- 亮色的绿是 `#12874F`，暗色是 `#3DD68C`。**它们不是同一个绿的明暗变体，
-  而是同一语义槽在两种底色下各自达标的取值** —— 暗色的 `#3DD68C` 对白底只有
-  1.9:1，直接拿到亮色用会读不清。
-- 新增任何颜色槽时，两份值都要给，且都要过对比度校验。只给一份的后果是静默的：
-  另一个主题下它会退化成继承值，不报错。
+- **性格**：黑色玻璃 + 白色行动：沿用原项目的控制台语言。暗色优先，等宽数据，状态色克制。
+- **亮色主题不是「白底反色」**：`primary.6` 在亮色下取墨色 `#111820`、在暗色下取白色 `#F2F5F8`，同一语义槽各自达标；不要把一个主题的主色直接搬到另一个主题。
+- **60% Dominant**：`colors.neutral.bg-layout` 大背景 + `bg-container` 卡片 + `bg-elevated` 悬浮/选中面；层次靠边框与微妙明度差表达。
+- **30% Secondary**：`text-primary/secondary/tertiary/disabled` 四级文字 + `border` / `divider` 构成骨架；`secondary` 只做次要标签/图表第二系列。
+- **10% Accent**：`primary.6` 只给主操作与激活态；success/warning/error/info 只在状态反馈时出现。
 
 ## 2. Typography & Rhythm Layout
-
-- **两套字体各司其职**：`font-family`（等宽）用于**数据** —— 标题、数字、徽章、
-  日志行；`font-family-ui`（系统 UI 字体）用于**散文** —— 说明、空状态文案、
-  错误描述。混用会让界面显得随意。
-- **间距节奏**：所有间距从 `spacing`（4–48px）中取，严禁模度外的随机值。
-  关联度高的元素距离更近（Proximity）。
-- **无障碍**：正文对比度 ≥ 4.5:1，大文本 ≥ 3:1。亮色不用纯黑字，暗色不用纯白字
-  与纯黑底（避免晕染）。本调色板实测：暗色主文 12.1:1、磷光绿 9.1:1；
-  亮色主文 14.8:1、深绿 5.6:1。
-- **数字对齐**：等宽字体已经保证了纵向对齐；表格与列表中的纯数字仍显式右对齐。
+- **两套字体**：`-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif` 承载散文与标题；`'JetBrains Mono', 'SF Mono', Menlo, 'PingFang SC', monospace` 承载数字、ID、工具名、日志。
+- **对齐**：表单标签桌面端右对齐（冒号对齐），窄屏上下堆叠；表格/列表中的纯数字一律右对齐。
+- **间距**：所有间距从 spacing 模度取值；关联越近，间距越小；组间至少 24px。
+- **无障碍**：正文对比度 ≥4.5:1，大字 ≥3:1；亮色不用纯黑字，暗色不用纯白字/纯黑底。
 
 ## 3. Interaction Dynamics & Flow Control
-
-- **足不出户**：新增、改期这类分支任务优先就地解决 —— 日期就在行内徽章上点开，
-  不跳页、不开新屏。
-- **即时反应**：可点击元素 Hover 时须在 200ms 内平滑过渡。加载中优先骨架屏，
-  不要整页 spinner。
-- **乐观更新**：勾选与删除立即生效，不等网络；失败时回滚并用 `Toast` 说明原因。
-  **回滚而不提示等于换一种形式的静默失败** —— 两者必须成对出现。
-- **动效技术栈**：见 `frontend-architecture.md` 的动效一节（View Transitions /
-  Motion / 纯 CSS 的分工）。所有动效必须尊重 `prefers-reduced-motion` ——
-  这一条已在 `styles.css` 里统一处理。
+- **实现底座**：行为与无障碍原语用 **Radix UI**（`radix-ui` 已在依赖中），Basics 只包 token 化样式与 variants；不引入 Ant Design / MUI，避免第二套视觉体系与 token 打架。
+- **足不出户**：预演用右侧抽屉、审计详情用抽屉、变更确认用模态；不跳页、不丢未保存状态。
+- **即时反应**：可点击元素 200ms 内过渡到 hover；加载优先骨架屏，不用整页 spinner。
+- **危险动作**：下线/吊销/回滚的确认按钮与取消同等权重，不用醒目主按钮诱导点击。
 
 ## 4. Edge Cases & Adaptation Layout
-
-- **响应式**：宽屏固定主内容区最大宽度并居中；窄屏下 `TodoStats` 的四项**换行为
-  2×2**（不是压缩成一行），表单标签由横向排列切换为纵向堆叠。
-- **文本溢出**：关键文本超长时截断并用 Tooltip 显示全称；长文本用 line-clamp
-  多行截断。**日期徽章固定宽度**，永远不被标题挤掉。
-- **空状态**：无数据时用 `EmptyState`（图标 + 文案 + 引导按钮），不要留白页。
-  加载中用骨架屏占位，防止页面跳动。
-- **分组折叠**：窄屏下「本周」「未安排」默认折叠，让逾期与今天始终占据首屏。
-  **新建无日期的待办时要自动展开「未安排」组** —— 否则用户看不到刚建的东西。
+- **响应式**：桌面固定左侧栏 + 弹性工作区；移动端 4 tab + 更多，抽屉全屏化；表格在窄屏转卡片，禁止横向滚动。
+- **文本溢出**：工具名/上游名截断 + Tooltip 全称；描述两行截断；数字右对齐。
+- **空/慢/错**：空态有插图 + 解释 + 引导按钮；加载用骨架屏；失败保留结构 + 重试 + 出口。
 
 ## 5. Do's & Don'ts
-
-- ✅ 颜色一律引用 token（`bg-primary-6`），**不写字面量 hex**。
-- ✅ 圆角只用 `rounded.*` 四档，间距只用 `spacing.*` 六档。
-- ✅ 数据用等宽字体，散文用 UI 字体。
-- ❌ 不在组件里手写 `@theme` 之外的颜色。
-- ❌ **不给新颜色槽只写一份取值** —— 亮暗都要给，缺的那份会静默退化。
-- ❌ 不把 `secondary`（紫罗兰）当第二品牌色用 —— 它只表达「当前焦点」。
-- ❌ 不新增与既有语义重复的 token（例如再造一个 `brand-*` 与 `primary-*` 并存）——
-  同一语义槽两个名字，改主题时只会改到一半，而且不报错。
+- **DO**：颜色一律引用 token；圆角/间距只用模度；危险动作写清影响与可恢复路径。
+- **DON'T**：不硬编码 hex；不把 secondary 当第二品牌色；不新增与既有语义重复的 token；不在单屏堆两个以上主操作。
