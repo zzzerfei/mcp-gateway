@@ -256,6 +256,7 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 **批次 3c：business 组件**
 
 - Goal：交付 16 个 business 组件（ImpactBadge / ImpactPopover / ImpactPreviewDrawer / RuleRow / RoleList / ToolTable / UpstreamStatusCard / AuditTable / AuditDetailDrawer / ChangeTable / RollbackDialog / BreakerStateCard / BackupSummary / KeyRevealDialog / HealthChip / ReportCard）；组件库在此冻结。
+- 执行拆分：**3c-1** 治理/权限 8 个（ImpactBadge / ImpactPopover / ImpactPreviewDrawer / RuleRow / RoleList / ToolTable / HealthChip / UpstreamStatusCard）；**3c-2** 审计/变更/运维 8 个（AuditTable / AuditDetailDrawer / ChangeTable / RollbackDialog / BreakerStateCard / BackupSummary / KeyRevealDialog / ReportCard）。
 - 输入：B3b 交接的 composites + AppShell；`DESIGN.md`；`design-refs/wireframe-*.png` 与 `hifi-A-*.png`。
 - 验收标准：`pnpm --filter @app/web test:stories` 全绿；AC-UI-3 / AC-UI-4 的组件级断言、AC-UI-6、AC-UI-8。
 - 交接物：冻结的组件库（basics / composites / business / AppShell）+ stories + 亮暗双主题可切换。
