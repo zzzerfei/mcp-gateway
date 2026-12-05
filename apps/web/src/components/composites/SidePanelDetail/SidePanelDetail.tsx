@@ -58,6 +58,7 @@ export function SidePanelDetail({
       description={description}
       variant="full-screen-mobile"
       size={size}
+      overlay="none"
       footer={footer}
     >
       <div className="flex flex-col gap-lg">
