@@ -250,7 +250,7 @@ export function LoginView({
         </div>
 
         <p className="text-neutral-text-secondary mt-lg text-center font-sans text-xs">
-          仅授权管理员可访问 · v2.0
+          仅授权用户可访问 · v2.0
         </p>
       </main>
     </div>

@@ -147,7 +147,7 @@ export function StatsPanel({
       <div className="grid grid-cols-1 gap-lg xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <ChartCard
           title="近 24h 调用趋势"
-          description="按小时聚合；失败桶用危险色标出"
+          description="按 2 小时聚合；失败桶用危险色标出"
           empty={trend.length === 0}
           emptyLabel="暂无调用"
           footnote={trendSummary(timeseries)}

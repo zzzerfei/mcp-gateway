@@ -11,7 +11,7 @@ function errorText(error: unknown): string {
 }
 
 export function RecentAuditConnector() {
-  const audit = useRecentAudit(20);
+  const audit = useRecentAudit(5);
 
   const records = useMemo(
     () => (audit.data ?? []).filter(isToolCallEntry).map(toAuditRecord),
