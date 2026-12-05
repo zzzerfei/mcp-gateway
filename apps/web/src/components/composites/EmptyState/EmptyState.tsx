@@ -30,7 +30,7 @@ export function EmptyState({ title, description, icon, action }: EmptyStateProps
       <p className="text-neutral-text-primary font-sans text-base font-medium">{title}</p>
 
       {description ? (
-        <p className="text-neutral-text-tertiary max-w-sm font-sans text-sm">{description}</p>
+        <p className="text-neutral-text-secondary max-w-[24rem] font-sans text-sm">{description}</p>
       ) : null}
 
       {action ? (

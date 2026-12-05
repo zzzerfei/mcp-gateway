@@ -14,7 +14,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Neutral: Story = {};
 
-export const Danger: Story = { args: { tone: "danger" } };
+export const Danger: Story = { args: { variant: "danger" } };
+
+export const Small: Story = { args: { size: "sm" } };
 
 export const Disabled: Story = { args: { disabled: true } };
 
@@ -26,5 +28,16 @@ export const HasAccessibleName: Story = {
 
     await userEvent.click(button);
     await expect(args.onClick).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const DisabledDoesNotFire: Story = {
+  args: { disabled: true },
+  play: async ({ canvasElement, args }) => {
+    const button = within(canvasElement).getByRole("button", { name: "删除" });
+
+    await userEvent.click(button);
+    await expect(args.onClick).not.toHaveBeenCalled();
+    await expect(button).toBeDisabled();
   },
 };

@@ -20,7 +20,7 @@ export function ErrorBanner({ message, onRetry }: ErrorBannerProps) {
       <p className="text-status-error-6 flex-1 font-sans text-sm">{message}</p>
 
       {onRetry ? (
-        <Button size="sm" variant="subtle" onClick={onRetry}>
+        <Button size="sm" variant="secondary" onClick={onRetry}>
           重试
         </Button>
       ) : null}
