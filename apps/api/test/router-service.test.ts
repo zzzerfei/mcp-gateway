@@ -7,6 +7,10 @@ import { GatewayRouterService } from "../src/gateway/router.service.ts";
 import { UpstreamManagerService } from "../src/gateway/upstream-manager.service.ts";
 import { AuditService } from "../src/governance/audit.service.ts";
 import { GOVERNANCE_STATE } from "../src/governance/tokens.ts";
+import { RateLimitService } from "../src/governance/ratelimit.service.ts";
+import { BreakerService } from "../src/governance/breaker.service.ts";
+import { MetricsService } from "../src/governance/metrics.service.ts";
+import { RegistryRepository } from "../src/repositories/registry-repository.ts";
 
 const caller: Caller = {
   keyId: 1,
@@ -27,6 +31,7 @@ const registry = {
   }),
   allToolNames: () => ["crm__secret.token"],
   currentVersion: 1,
+  getOverride: () => undefined,
 };
 const upstream = {
   callTool: vi.fn(async () => ({ content: [{ type: "text", text: "ok" }], isError: false })),
@@ -40,7 +45,24 @@ const state = {
   release: () => {},
   onBreakerSuccess: () => false,
   onBreakerFailure: () => false,
+  activeSlots: () => 0,
 };
+const rateLimit = { take: vi.fn(() => ({ ok: true, retryAfterMs: 0 })) };
+const breaker = {
+  isOpen: () => false,
+  onFailure: vi.fn(async () => false),
+  onSuccess: vi.fn(async () => true),
+};
+const metrics = { recordToolCall: vi.fn() };
+const registryRepo = {
+  upstreamByName: async () => ({ concurrency: 20, timeoutMs: 20_000, transport: "http" }),
+};
+const extraProviders = [
+  { provide: RateLimitService, useValue: rateLimit },
+  { provide: BreakerService, useValue: breaker },
+  { provide: MetricsService, useValue: metrics },
+  { provide: RegistryRepository, useValue: registryRepo },
+];
 let mode: "enforce" | "observe" = "enforce";
 let service: GatewayRouterService;
 
@@ -55,6 +77,7 @@ beforeEach(async () => {
       { provide: RbacService, useValue: rbac },
       { provide: AuditService, useValue: audit },
       { provide: GOVERNANCE_STATE, useValue: state },
+      ...extraProviders,
     ],
   }).compile();
   service = module.get(GatewayRouterService);
@@ -62,8 +85,7 @@ beforeEach(async () => {
 
 describe("GatewayRouterService · RBAC 模式与治理链顺序", () => {
   it("enforce 模式：无权限直接 FORBIDDEN，不调用上游、不消耗令牌", async () => {
-    const takeToken = vi.fn(() => ({ ok: true, retryAfterMs: 0 }));
-    const linked = { ...state, takeToken };
+    const take = vi.fn(() => ({ ok: true, retryAfterMs: 0 }));
     const module = await Test.createTestingModule({
       providers: [
         GatewayRouterService,
@@ -71,7 +93,9 @@ describe("GatewayRouterService · RBAC 模式与治理链顺序", () => {
         { provide: UpstreamManagerService, useValue: upstream },
         { provide: RbacService, useValue: rbac },
         { provide: AuditService, useValue: audit },
-        { provide: GOVERNANCE_STATE, useValue: linked },
+        { provide: GOVERNANCE_STATE, useValue: state },
+        ...extraProviders,
+        { provide: RateLimitService, useValue: { take } },
       ],
     }).compile();
     const result = await (module.get(GatewayRouterService) as GatewayRouterService).routeCall(
@@ -82,7 +106,7 @@ describe("GatewayRouterService · RBAC 模式与治理链顺序", () => {
     expect(result.isError).toBe(true);
     expect(result.errorCode).toBe("FORBIDDEN");
     expect(upstream.callTool).not.toHaveBeenCalled();
-    expect(takeToken).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
   });
 
   it("observe 模式：越权调用照常到上游，并产生 rbac_would_forbid 审计", async () => {

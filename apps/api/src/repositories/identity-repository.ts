@@ -140,6 +140,14 @@ export class IdentityRepository {
     return rows.map((row) => this.toKey(row));
   }
 
+  async countActiveKeysByToolRole(role: string): Promise<number> {
+    const rows = await this.db
+      .select({ id: apiKeys.id })
+      .from(apiKeys)
+      .where(and(eq(apiKeys.toolRole, role), eq(apiKeys.revoked, 0)));
+    return rows.length;
+  }
+
   async revokeKey(id: number, reason: string): Promise<void> {
     await this.db
       .update(apiKeys)

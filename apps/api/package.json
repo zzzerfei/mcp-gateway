@@ -13,8 +13,8 @@
     "mock:upstream": "tsx scripts/mock-mcp-server.ts",
     "test": "vitest run",
     "test:unit": "vitest run src/**/*.test.ts",
-    "test:service": "vitest run test/rbac-service.test.ts test/apikey-service.test.ts test/auth-service.test.ts test/audit-service.test.ts test/router-service.test.ts test/governance-state.test.ts",
-    "test:api": "vitest run test/auth-api.test.ts test/mcp-api.test.ts test/health-503.test.ts",
+    "test:service": "vitest run test/rbac-service.test.ts test/apikey-service.test.ts test/auth-service.test.ts test/audit-service.test.ts test/router-service.test.ts test/governance-state.test.ts test/governance-deep.test.ts test/governance-services.test.ts test/router-chain.test.ts",
+    "test:api": "vitest run test/auth-api.test.ts test/mcp-api.test.ts test/health-503.test.ts test/admin-api.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

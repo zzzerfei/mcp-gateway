@@ -40,6 +40,14 @@ export interface Rule {
   effect: "allow" | "deny";
   pattern: string;
   sort: number;
+  memo?: string;
+}
+
+export interface RoleRecord {
+  name: string;
+  description: string;
+  isBuiltin: boolean;
+  createdAt: number;
 }
 
 export interface UpstreamRecord {
@@ -93,6 +101,37 @@ export interface AuditEntry {
   sensitive: boolean;
   redacted: boolean;
   callerIp: string | null;
+}
+
+export interface ToolCallSample {
+  ts: number;
+  tool: string | null;
+  upstream: string | null;
+  userName: string | null;
+  role: string | null;
+  resultOk: boolean;
+  durationMs: number;
+  event: string;
+}
+
+export interface BreakerEventRecord {
+  ts: number;
+  upstream: string;
+  from: string;
+  to: string;
+  reason: string;
+}
+
+export interface ChangeRecord {
+  ts: number;
+  actor: string;
+  actorIp: string;
+  targetType: string;
+  targetId: string;
+  action: string;
+  before: unknown;
+  after: unknown;
+  diffSummary: string;
 }
 
 /** Authenticated data-plane identity. Fixed when the MCP session is created. */

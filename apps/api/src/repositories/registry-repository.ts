@@ -1,8 +1,21 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { asc, eq } from "drizzle-orm";
 import { DATABASE, type Database } from "../db/database.module.ts";
-import { roleRules, settings, toolOverrides, toolsSnapshot, upstreams } from "../db/schema.ts";
-import type { Rule, ToolOverrideRecord, ToolSnapshotRecord, UpstreamRecord } from "../domain.ts";
+import {
+  roleRules,
+  roles,
+  settings,
+  toolOverrides,
+  toolsSnapshot,
+  upstreams,
+} from "../db/schema.ts";
+import type {
+  RoleRecord,
+  Rule,
+  ToolOverrideRecord,
+  ToolSnapshotRecord,
+  UpstreamRecord,
+} from "../domain.ts";
 
 type SnapshotInput = { name: string; description: string; inputSchema: string };
 
@@ -37,6 +50,30 @@ export class RegistryRepository {
     return byRole;
   }
 
+  async listRoles(): Promise<RoleRecord[]> {
+    const rows = await this.db.select().from(roles).orderBy(asc(roles.createdAt));
+    return rows.map((row) => ({
+      name: row.name,
+      description: row.description,
+      isBuiltin: row.isBuiltin === 1,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async roleRulesWithMeta(role: string): Promise<Rule[]> {
+    const rows = await this.db
+      .select()
+      .from(roleRules)
+      .where(eq(roleRules.role, role))
+      .orderBy(asc(roleRules.sort));
+    return rows.map((row) => ({
+      effect: row.effect as Rule["effect"],
+      pattern: row.pattern,
+      sort: row.sort,
+      memo: row.memo,
+    }));
+  }
+
   async saveRules(role: string, rules: Rule[]): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.delete(roleRules).where(eq(roleRules.role, role));
@@ -47,7 +84,7 @@ export class RegistryRepository {
           effect: rule.effect,
           pattern: rule.pattern,
           sort: rule.sort || (i + 1) * 10,
-          memo: "",
+          memo: rule.memo ?? "",
         })),
       );
     });

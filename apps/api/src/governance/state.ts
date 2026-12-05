@@ -61,6 +61,8 @@ interface Breaker {
   state: BreakerStateName;
   failures: number;
   openedAt: number;
+  windowStart: number;
+  probing: boolean;
   reason: string;
 }
 
@@ -75,6 +77,10 @@ interface Slot {
 
 const FAILURE_THRESHOLD = 5;
 const COOLDOWN_MS = 30_000;
+const FAILURE_WINDOW_MS = 60_000;
+// Queue length bound. B1's `maxQueueMs` bounds how long a caller waits; this
+// bounds how many callers may wait at all, so a flood cannot grow memory.
+const MAX_WAITERS = 50;
 
 export class InMemoryGovernanceState implements GovernanceState {
   private readonly sessions = new Map<string, GovernanceSession>();
@@ -82,7 +88,13 @@ export class InMemoryGovernanceState implements GovernanceState {
   private readonly breakers = new Map<string, Breaker>();
   private readonly slots = new Map<string, Slot>();
 
-  constructor(private readonly maxSessions = 5000) {}
+  constructor(private readonly maxSessions = 5000) {
+    // Buckets are key × tool (500 × 600 is possible); a periodic internal
+    // sweep keeps the Map bounded. This is an implementation detail — no
+    // business code reaches into the buckets.
+    const sweepTimer = setInterval(() => this.sweepBuckets(), 60_000);
+    sweepTimer.unref();
+  }
 
   createSession(
     caller: Caller,
@@ -172,12 +184,22 @@ export class InMemoryGovernanceState implements GovernanceState {
     if (!breaker) return "closed";
     if (breaker.state === "open" && Date.now() - breaker.openedAt >= COOLDOWN_MS) {
       breaker.state = "half-open";
+      breaker.probing = false;
     }
     return breaker.state;
   }
 
+  // The reference breaker's `isOpen` claims the single half-open probe slot.
+  // Keeping that inside the implementation preserves the interface: business
+  // code still only asks "should this call fast-fail?".
   isBreakerOpen(upstream: string): boolean {
-    return this.breakerState(upstream) === "open";
+    const state = this.breakerState(upstream);
+    if (state === "closed") return false;
+    if (state === "open") return true;
+    if (this.breakers.get(upstream)?.probing) return true;
+    const breaker = this.breakers.get(upstream);
+    if (breaker) breaker.probing = true;
+    return false;
   }
 
   onBreakerSuccess(upstream: string): boolean {
@@ -189,22 +211,74 @@ export class InMemoryGovernanceState implements GovernanceState {
   }
 
   onBreakerFailure(upstream: string, reason: string): boolean {
+    // A bad argument or a permission failure is a client problem. Counting it
+    // would let any caller melt an otherwise healthy upstream.
+    if (reason === "client-error") return false;
+    const now = Date.now();
     const breaker = this.breakers.get(upstream) ?? {
       state: "closed" as BreakerStateName,
       failures: 0,
       openedAt: 0,
+      windowStart: now,
+      probing: false,
       reason: "",
     };
+    if (now - breaker.windowStart > FAILURE_WINDOW_MS) {
+      breaker.windowStart = now;
+      breaker.failures = 0;
+    }
     breaker.failures++;
     breaker.reason = reason;
     if (breaker.state === "half-open" || breaker.failures >= FAILURE_THRESHOLD) {
       breaker.state = "open";
-      breaker.openedAt = Date.now();
-      this.breakers.set(upstream, breaker);
-      return true;
+      breaker.openedAt = now;
+      breaker.probing = false;
     }
     this.breakers.set(upstream, breaker);
-    return false;
+    return breaker.state === "open" && breaker.openedAt === now;
+  }
+
+  sweepBuckets(idleMs = 600_000, now = Date.now()): number {
+    let removed = 0;
+    for (const [key, bucket] of this.buckets) {
+      if (now - bucket.lastRefill > idleMs) {
+        this.buckets.delete(key);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  bucketCount(): number {
+    return this.buckets.size;
+  }
+
+  breakerSnapshot(upstream: string): { state: BreakerStateName; fails: number; openedAt: number } {
+    const breaker = this.breakers.get(upstream);
+    return {
+      state: breaker?.state ?? "closed",
+      fails: breaker?.failures ?? 0,
+      openedAt: breaker?.openedAt ?? 0,
+    };
+  }
+
+  breakerSnapshotAll(): Array<{
+    upstream: string;
+    state: BreakerStateName;
+    fails: number;
+    openedAt: number;
+  }> {
+    return [...this.breakers.entries()].map(([upstream, breaker]) => ({
+      upstream,
+      state: breaker.state,
+      fails: breaker.failures,
+      openedAt: breaker.openedAt,
+    }));
+  }
+
+  slotStats(upstream: string): { active: number; waiting: number } {
+    const state = this.slots.get(upstream);
+    return { active: state?.active ?? 0, waiting: state?.waiters.length ?? 0 };
   }
 
   async acquire(
@@ -217,6 +291,9 @@ export class InMemoryGovernanceState implements GovernanceState {
     if (state.active < limit) {
       state.active++;
       return { ok: true, queueMs: 0 };
+    }
+    if (state.waiters.length >= MAX_WAITERS) {
+      return Promise.resolve({ ok: false, queueMs: 0 });
     }
     return new Promise((resolve) => {
       const enqueuedAt = Date.now();

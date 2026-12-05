@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
 import { runMigrations } from "../src/db/migrate.ts";
+import { seed } from "../src/seed.ts";
 
 const { Client } = pg;
 
@@ -67,6 +68,9 @@ export async function setup(): Promise<void> {
   process.env.EMAIL_CODE_TEST_MODE = "1";
   writeFileSync(urlFile, url);
   await runMigrations(url);
+  // Seed once for the whole run: calling it from individual test files races
+  // (delete+insert of role_rules interleaves across workers).
+  await seed(url);
 }
 
 export async function teardown(): Promise<void> {

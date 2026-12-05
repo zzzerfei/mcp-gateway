@@ -153,6 +153,10 @@ export class ToolRegistryService implements OnModuleInit {
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  getOverride(fullName: string): ToolOverrideRecord | undefined {
+    return this.overrides.get(fullName);
+  }
+
   async applyOverride(fullName: string, patch: Partial<ToolOverrideRecord>): Promise<boolean> {
     const entry = this.entries.get(fullName);
     if (!entry) return false;

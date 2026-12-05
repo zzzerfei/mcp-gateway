@@ -1,11 +1,15 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { RbacService } from "../auth/rbac.service.ts";
-import { ErrorCode, type ErrorCodeType, toolErrorText } from "../common/errors.ts";
+import { ErrorCode, toolErrorText, type ErrorCodeType } from "../common/errors.ts";
 import { rawErrorMessage, safeMessage } from "../common/safe-message.ts";
 import type { AuditEntry, Caller } from "../domain.ts";
 import { AuditService } from "../governance/audit.service.ts";
+import { BreakerService } from "../governance/breaker.service.ts";
+import { MetricsService } from "../governance/metrics.service.ts";
+import { RateLimitService } from "../governance/ratelimit.service.ts";
 import type { GovernanceState } from "../governance/state.ts";
 import { GOVERNANCE_STATE } from "../governance/tokens.ts";
+import { RegistryRepository } from "../repositories/registry-repository.ts";
 import { ToolRegistryService } from "./registry.service.ts";
 import { UpstreamManagerService } from "./upstream-manager.service.ts";
 
@@ -21,8 +25,12 @@ interface RouteContext {
   clientInfo?: string;
 }
 
+const MAX_QUEUE_MS = 50;
+
 // Ordered governance chain as explicit awaits, never Interceptors: the order
-// itself is a security/statistics invariant and one test pins it down.
+// is a security/statistics invariant. A forbidden call must not consume a
+// token; a throttled call must not pollute breaker stats; an open circuit must
+// not queue for a concurrency slot.
 @Injectable()
 export class GatewayRouterService {
   constructor(
@@ -31,6 +39,10 @@ export class GatewayRouterService {
     private readonly rbac: RbacService,
     private readonly audit: AuditService,
     @Inject(GOVERNANCE_STATE) private readonly state: GovernanceState,
+    private readonly rateLimit: RateLimitService,
+    private readonly breaker: BreakerService,
+    private readonly metrics: MetricsService,
+    private readonly registryRepo: RegistryRepository,
   ) {}
 
   async routeCall(
@@ -52,7 +64,7 @@ export class GatewayRouterService {
       callerIp: ctx.callerIp ?? null,
     };
 
-    // 1) registry — a disabled tool must be indistinguishable from a missing one.
+    // 1) registry — a disabled tool is indistinguishable from a missing one.
     const entry = this.registry.get(fullName);
     if (!entry || !entry.enabled) {
       return this.fail(
@@ -61,7 +73,7 @@ export class GatewayRouterService {
       );
     }
 
-    // 2) RBAC — before rate limiting: a forbidden call must not consume tokens.
+    // 2) RBAC — before rate limiting.
     const allowed = this.rbac.buildAllowedSet(
       caller.toolRole,
       this.registry.allToolNames(),
@@ -89,8 +101,9 @@ export class GatewayRouterService {
       });
     }
 
-    // 3) token bucket — before breaker: a throttled call must not pollute stats.
-    const rate = this.state.takeToken(`${caller.keyId}:${fullName}`, 120, 2);
+    // 3) token bucket — tool-level rateQpm override wins over the default.
+    const override = this.registry.getOverride(fullName);
+    const rate = this.rateLimit.take(caller.keyId, fullName, override?.rateQpm ?? null);
     if (!rate.ok) {
       this.audit.log({
         ...base,
@@ -117,17 +130,37 @@ export class GatewayRouterService {
       };
     }
 
-    // 4) breaker — before the concurrency slot: an open circuit must not queue.
-    if (this.state.isBreakerOpen(entry.upstream)) {
+    // 4) breaker — before the concurrency slot, so an open circuit never queues.
+    if (this.breaker.isOpen(entry.upstream)) {
       return this.fail(
         { ...base, tool: fullName, upstream: entry.upstream },
         ErrorCode.UPSTREAM_DOWN,
       );
     }
 
-    // 5) concurrency slot
-    const acquired = await this.state.acquire(entry.upstream, 20, 50);
+    // 5) concurrency slot — per upstream, stdio capped at 2 even though phase
+    // 1 only has HTTP transports.
+    const upstreamConfig = await this.registryRepo.upstreamByName(entry.upstream);
+    const configuredLimit = upstreamConfig?.concurrency ?? 20;
+    const limit =
+      upstreamConfig?.transport === "stdio" ? Math.min(configuredLimit, 2) : configuredLimit;
+    const acquired = await this.state.acquire(entry.upstream, limit, MAX_QUEUE_MS);
     if (!acquired.ok) {
+      // The reference silently dropped this failure; we audit it so the
+      // admin dashboard can see UPSTREAM_BUSY instead of a black hole.
+      this.audit.log({
+        ...base,
+        ts: Date.now(),
+        event: "tool_call",
+        channel: "mcp",
+        tool: fullName,
+        upstream: entry.upstream,
+        resultOk: false,
+        errorCode: ErrorCode.UPSTREAM_BUSY,
+        durationMs: Date.now() - start,
+        sensitive: entry.sensitivity === "high",
+        redacted: false,
+      });
       return {
         isError: true,
         errorCode: ErrorCode.UPSTREAM_BUSY,
@@ -136,8 +169,14 @@ export class GatewayRouterService {
     }
 
     try {
-      const result = await this.upstream.callTool(entry.upstream, entry.originalName, args, 20_000);
-      this.state.onBreakerSuccess(entry.upstream);
+      const result = await this.upstream.callTool(
+        entry.upstream,
+        entry.originalName,
+        args,
+        upstreamConfig?.timeoutMs ?? 20_000,
+      );
+      await this.breaker.onSuccess(entry.upstream);
+      this.metrics.recordToolCall(entry.upstream, !result.isError, Date.now() - start);
       this.audit.log({
         ...base,
         ts: Date.now(),
@@ -155,7 +194,8 @@ export class GatewayRouterService {
     } catch (error) {
       const isTimeout = (error as { name?: string })?.name === "TimeoutError";
       const code = isTimeout ? ErrorCode.UPSTREAM_TIMEOUT : ErrorCode.UPSTREAM_ERROR;
-      this.state.onBreakerFailure(entry.upstream, code);
+      await this.breaker.onFailure(entry.upstream, code, "upstream-error");
+      this.metrics.recordToolCall(entry.upstream, false, Date.now() - start);
       this.audit.log({
         ...base,
         ts: Date.now(),
@@ -204,6 +244,7 @@ export class GatewayRouterService {
       callerIp: base.callerIp ?? null,
       upstream: base.upstream ?? null,
     } as AuditEntry);
+    if (base.upstream) this.metrics.recordToolCall(base.upstream, false, 0);
     return { isError: true, errorCode: code, content: text(toolErrorText(code)) };
   }
 }

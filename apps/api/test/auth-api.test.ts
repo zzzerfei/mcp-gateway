@@ -2,7 +2,6 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.ts";
-import { seed } from "../src/seed.ts";
 import { cookieHeader, createTestApp, type TestApp } from "./test-app.ts";
 
 let harness: TestApp;
@@ -10,7 +9,6 @@ let app: INestApplication;
 const config = loadConfig();
 
 beforeAll(async () => {
-  await seed();
   harness = await createTestApp();
   app = harness.app;
 });

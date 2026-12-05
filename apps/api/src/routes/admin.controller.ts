@@ -1,22 +1,31 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Post,
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
+import type { TokenPayload } from "../auth/auth.service.ts";
 import { RbacService } from "../auth/rbac.service.ts";
 import { ErrorCode, GatewayToolError } from "../common/errors.ts";
 import type { UpstreamRecord } from "../domain.ts";
 import { ToolRegistryService, type ToolDef } from "../gateway/registry.service.ts";
 import { checkUpstreamUrlResolved } from "../gateway/ssrf.ts";
+import { ChangeLogService } from "../governance/change-log.service.ts";
+import type { GovernanceState } from "../governance/state.ts";
+import { GOVERNANCE_STATE } from "../governance/tokens.ts";
 import { RegistryRepository } from "../repositories/registry-repository.ts";
 import type { OverrideToolDto, PreviewRulesDto, RegisterUpstreamDto } from "../schemas/admin.ts";
+
+const LIST_CHANGED = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
 
 @ApiTags("Admin")
 @UseGuards(JwtGuard)
@@ -26,6 +35,8 @@ export class AdminController {
     private readonly registryRepo: RegistryRepository,
     private readonly registry: ToolRegistryService,
     private readonly rbac: RbacService,
+    private readonly changes: ChangeLogService,
+    @Inject(GOVERNANCE_STATE) private readonly state: GovernanceState,
   ) {}
 
   @Get("tools")
@@ -38,12 +49,27 @@ export class AdminController {
   async override(
     @Param("name") name: string,
     @Body() dto: OverrideToolDto,
+    @CurrentUser() user: TokenPayload,
   ): Promise<{ ok: boolean }> {
-    return { ok: await this.registry.applyOverride(name, dto) };
+    const before = this.registry.getOverride(name);
+    const ok = await this.registry.applyOverride(name, dto);
+    if (ok) {
+      await this.changes.record({
+        ts: Date.now(),
+        actor: user.email,
+        actorIp: "",
+        targetType: "tool_override",
+        targetId: name,
+        action: "update",
+        before: before ?? null,
+        after: dto,
+        diffSummary: `override ${name}`,
+      });
+      this.state.broadcast("message", LIST_CHANGED);
+    }
+    return { ok };
   }
 
-  // Preview uses the same first-match decision function as list/call, with a
-  // fresh regex cache, so it cannot pollute the live allowedSet cache.
   @Post("rbac/preview")
   @HttpCode(HttpStatus.OK)
   preview(@Body() dto: PreviewRulesDto): string[] {
@@ -57,7 +83,10 @@ export class AdminController {
 
   @Post("upstreams")
   @HttpCode(HttpStatus.CREATED)
-  async register(@Body() dto: RegisterUpstreamDto): Promise<{ name: string; tools: number }> {
+  async register(
+    @Body() dto: RegisterUpstreamDto,
+    @CurrentUser() user: TokenPayload,
+  ): Promise<{ name: string; tools: number }> {
     const policy = {
       mode:
         ((await this.registryRepo.getSetting("outbound.mode")) ?? "blocklist") === "allowlist"
@@ -84,7 +113,44 @@ export class AdminController {
 
     await this.registryRepo.upsertUpstream(dto.name, dto.url, dto.sensitivity);
     await this.registry.refreshUpstream(dto.name, payload.result?.tools ?? [], dto.sensitivity);
+    await this.changes.record({
+      ts: Date.now(),
+      actor: user.email,
+      actorIp: "",
+      targetType: "upstream",
+      targetId: dto.name,
+      action: "create",
+      before: null,
+      after: { name: dto.name, url: dto.url, tools: payload.result?.tools?.length ?? 0 },
+      diffSummary: `register ${dto.name}`,
+    });
+    this.state.broadcast("message", LIST_CHANGED);
     return { name: dto.name, tools: payload.result?.tools?.length ?? 0 };
+  }
+
+  @Delete("upstreams/:name")
+  @HttpCode(HttpStatus.OK)
+  async disable(
+    @Param("name") name: string,
+    @CurrentUser() user: TokenPayload,
+  ): Promise<{ ok: boolean }> {
+    const existing = await this.registryRepo.upstreamByName(name);
+    if (!existing) return { ok: false };
+    await this.registryRepo.setUpstreamEnabled(name, false);
+    await this.registry.removeUpstream(name);
+    await this.changes.record({
+      ts: Date.now(),
+      actor: user.email,
+      actorIp: "",
+      targetType: "upstream",
+      targetId: name,
+      action: "disable",
+      before: existing,
+      after: { ...existing, enabled: false },
+      diffSummary: `disable ${name}`,
+    });
+    this.state.broadcast("message", LIST_CHANGED);
+    return { ok: true };
   }
 }
 

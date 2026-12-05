@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiKeyService } from "../src/auth/apikey.service.ts";
 import { loadConfig } from "../src/config.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
-import { seed } from "../src/seed.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
 
 let harness: TestApp;
@@ -21,7 +20,6 @@ const initialize = () => ({
 });
 
 beforeAll(async () => {
-  await seed();
   harness = await createTestApp();
   app = harness.app;
   const keys = app.get(ApiKeyService);
