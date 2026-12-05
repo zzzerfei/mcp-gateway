@@ -16,7 +16,7 @@
 ## 1. 最终产出
 
 - 一个可一键起的 **NestJS + Drizzle + Postgres + React** 管理台，双通道隔离（数据面 API Key / 控制面 JWT）；
-- MCP 入口 `/mcp`、管理 API `/api/*`、健康 `/api/health`；
+- MCP 入口 `/mcp`、管理 API `/api/*`、健康 `/api/health`（Nginx 对外 `/healthz`）；
 - 治理链、RBAC、审计、脱敏、限流、熔断、并发、多用户登录全部可演示；
 - 10 个管理页（治理核心 6 页优先 + 运维 4 页），亮暗双主题；
 - `pnpm test:all` 可重复跑；Docker Compose 一键部署；
@@ -75,9 +75,10 @@
 **为什么**：地基决定三件事——配置从哪来、错误长什么样、表结构谁是唯一真源。这三件错了后面全返工。
 
 **怎么做**：
-1. `apps/api`：`main.ts`、`app.module.ts`、`config/`（env > 默认）、`common/`（错误码/日志/safeMessage）。
+1. `apps/api`：`main.ts`、`app.module.ts`、`config.ts`（env > 默认）、`common/`（错误码/日志/safeMessage）。
 2. `db/schema.ts`（Postgres dialect）→ `db:generate` 生成 migration → `db:migrate` 应用。
-3. 测试独立 Docker Postgres（不改开发库）。
+3. 测试起一次性 Postgres 集群（`initdb`/`pg_ctl`，随机端口 + 临时目录，不改开发库；
+   不需要 Docker）。
 4. seed：bootstrap owner（`BOOTSTRAP_EMAIL`/`BOOTSTRAP_PASSWORD`）、内置角色/规则/设置。
 
 **怎么验收**：`/api/health` 200；`pnpm db:migrate` 幂等；seed 后可查到 owner；纯函数测试绿。
@@ -231,16 +232,26 @@
 
 ## 15. 第 11 站 · 可观测与部署
 
-**是什么**：health/metrics、事件循环监控、Docker Compose + Nginx 部署；SSE 配置。
+**是什么**：health/metrics、事件循环监控、Docker Compose + Nginx 部署；SSE 配置；手动备份与恢复。
 
-**为什么**：QPS/错误率看不出「事件循环卡住」；SSE 被反代缓冲会卡住。
+**为什么**：QPS/错误率看不出「事件循环卡住」；SSE 被反代缓冲会卡住；没有可恢复的备份，
+一次误操作就是数据永久丢失。
 
 **怎么做**：
-1. `/api/health`、`/api/metrics`、`/metrics.prom`（可选）；事件循环延迟监控。
-2. `Dockerfile` 多阶段 + `docker-compose.yml`（api + postgres + nginx）。
-3. Nginx `/mcp` 必须 `proxy_buffering off`、长超时；TLS 用免费 Let's Encrypt。
+1. `/api/health`（Nginx 对外 `/healthz`）、`/api/metrics`；事件循环 p50/p95/p99 监控。
+2. 根 `Dockerfile` 多阶段构建 NestJS（Node 22 + pnpm），runtime 带 `postgresql-client`；
+   `Dockerfile.web` 构建 SPA 后交给 `nginx:alpine`；`docker-compose.yml` 编排
+   nginx + api + postgres，命名卷存数据库与 `/data/backups`。
+3. Nginx `/mcp` 必须 `proxy_buffering off`、关 gzip、长 read timeout；TLS 用免费
+   Let's Encrypt（当前作为已知缺口，由宿主反代或 443 server 块承担）。
+4. api 容器的启动命令先 `node dist/db/migrate.js` 再 `exec node dist/main.js`：
+   首次 `up` 不会在空库上启动 Nest（它启动时要读注册表快照）；发布时也可先用
+   `docker compose run --rm api node dist/db/migrate.js` 在旧容器仍服务时迁移，
+   再 `up -d` 切流量。备份走 Backups 页触发 `pg_dump`（不做 cron）。
 
-**怎么验收**：`docker compose up -d` 后 health 200；SSE 能收到通知；无付费服务。
+**怎么验收**：`docker compose up -d --build` 后（执行一次 seed）/healthz 返回 200；
+SSE 能收到通知；手动备份在卷里出现 `.dump` 文件；`docker compose config` 通过；
+无付费服务。
 
 **面试怎么讲**：为什么监控事件循环 p99；SSE 反代为什么要关 buffering；为什么不用 Cloudflare（支付绑定，见 ADR 0004）。
 
@@ -254,10 +265,11 @@
 1. 五层测试：纯函数/story/服务/契约/e2e；`test:all` 串起来。
 2. CI 跑 `test:all` + 构建。
 3. mock MCP Server（HTTP）+ seed 走真实治理链。
-4. README：定位、架构、取舍、边界、命令、已知缺口。
+4. README：定位、架构、取舍、边界、本地开发与 Docker 部署命令、已知缺口。
 5. 13 站讲义与 ADR 0003/0004 定稿。
 
-**怎么验收**：`pnpm test:all` 绿；CI 绿；`docker compose up` 可复现；README 与实现一致；能答高频题。
+**怎么验收**：`pnpm test:all` 绿；CI 绿；`docker compose config` 通过、按 README 的
+`docker compose up -d --build` 与迁移/seed/health 步骤可复现；README 与实现一致；能答高频题。
 
 **面试怎么讲**：怎么证明项目有效；踩过什么 bug；哪些明确没做；起 3 个实例会怎样；换成 Redis/PG 要改什么。
 

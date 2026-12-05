@@ -3,6 +3,8 @@ dist/
 storybook-static/
 .wrangler/
 .dev.vars
+# Compose environment file (contains secrets); only .env.example is committed.
+.env
 *.log
 .DS_Store
 
