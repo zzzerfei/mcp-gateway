@@ -195,6 +195,9 @@ export async function bootStack(): Promise<Stack> {
     await runToEnd("pnpm", ["exec", "tsx", "src/seed.ts"], API_DIR, "seed", {
       DATABASE_URL: databaseUrl,
       EMAIL_CODE_TEST_MODE: "1",
+      // BOT-1 needs the public read-only demo account; the throwaway E2E
+      // database is the one place it is safe to seed by default.
+      DEMO_MODE: "1",
       // Seed's upstream rows must point at THIS stack's mock server, not the
       // default 8788 which another slot may own.
       MOCK_UPSTREAM_ORIGIN: `http://127.0.0.1:${MOCK_PORT}`,
@@ -231,6 +234,7 @@ export async function bootStack(): Promise<Stack> {
         JWT_SECRET: TEST_JWT_SECRET,
         ENCRYPTION_SECRET: TEST_ENCRYPTION_SECRET,
         EMAIL_CODE_TEST_MODE: "1",
+        DEMO_MODE: "1",
         PUBLIC_ORIGIN: BASE_URL,
         ALLOWED_ORIGINS: BASE_URL,
         BACKUP_DIR: backupDir,

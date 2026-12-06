@@ -9,7 +9,7 @@
 // draft fields; the connector owns the mutation, so the saving state can be
 // pinned in a story without a network.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../basics/Button/Button.tsx";
 import { FormField } from "../../basics/FormField/FormField.tsx";
 import { SegmentedControl } from "../../basics/SegmentedControl/SegmentedControl.tsx";
@@ -54,23 +54,45 @@ export function InviteUserDrawer({
   error,
   onSubmit,
 }: InviteUserDrawerProps) {
-  const defaultToolRole = initialToolRole ?? roleOptions[0]?.value ?? "";
+  const initialToolRoleValue = initialToolRole ?? roleOptions[0]?.value ?? "";
+  // An initial role that is absent from the options (e.g. an admin issuer who
+  // cannot grant `admin`) must not leave the select on a value it cannot show.
+  const fallbackToolRole =
+    initialToolRole !== undefined && roleOptions.some((option) => option.value === initialToolRole)
+      ? initialToolRole
+      : (roleOptions[0]?.value ?? "");
+
   const [email, setEmail] = useState("");
   const [adminRole, setAdminRole] = useState<ControlRole>("viewer");
-  const [toolRole, setToolRole] = useState(defaultToolRole);
+  const [toolRole, setToolRole] = useState(initialToolRoleValue);
   const [kind, setKind] = useState<UserKind>("human");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Reopening starts a fresh invite; keeping the previous address would invite
-  // the wrong person on the second try.
+  // the wrong person on the second try. The ref makes the reset fire only on the
+  // closed → open edge: roleOptions can land after the drawer opened, and
+  // resetting on that would wipe an invite the operator is already typing.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      setEmail("");
+      setAdminRole("viewer");
+      setToolRole(initialToolRoleValue);
+      setKind("human");
+      setValidationError(null);
+    }
+    wasOpen.current = open;
+  }, [open, initialToolRoleValue]);
+
+  // Once the roles arrive, fill the select only if it has no valid value. A
+  // role the operator has already chosen is always preserved.
   useEffect(() => {
     if (!open) return;
-    setEmail("");
-    setAdminRole("viewer");
-    setToolRole(defaultToolRole);
-    setKind("human");
-    setValidationError(null);
-  }, [open, defaultToolRole]);
+    setToolRole((current) => {
+      if (current && roleOptions.some((option) => option.value === current)) return current;
+      return fallbackToolRole;
+    });
+  }, [open, roleOptions, fallbackToolRole]);
 
   const submit = () => {
     const trimmed = email.trim();

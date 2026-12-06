@@ -71,7 +71,9 @@ export function ForbiddenState({
         <Button
           variant="secondary"
           size="sm"
-          className="shrink-0 self-start sm:self-auto"
+          // The page variant is a column: without self-start the button stretches
+          // to the full card width. The panel variant is a row and needs no align.
+          className={cn("shrink-0", page && "self-start")}
           onClick={onBack}
         >
           {actionLabel}

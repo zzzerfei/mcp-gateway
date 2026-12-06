@@ -26,7 +26,12 @@ export const Page: Story = {
     await expect(style.borderLeftWidth).toBe("4px");
     await expect(style.borderTopWidth).toBe("1px");
 
-    await userEvent.click(canvas.getByRole("button", { name: "返回仪表盘" }));
+    // The page variant stacks content; the back action must stay a button-sized
+    // control instead of stretching to the card width.
+    const back = canvas.getByRole("button", { name: "返回仪表盘" });
+    await expect(getComputedStyle(back).alignSelf).toBe("flex-start");
+
+    await userEvent.click(back);
     await expect(args.onBack).toHaveBeenCalledTimes(1);
   },
 };
