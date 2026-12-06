@@ -124,10 +124,11 @@ export class ApiKeyService {
       return fail("forbidden");
     }
 
-    // Rotation preserves the old key's toolRole: the caller's permission to
-    // rotate is checked above, so re-running canGrantToolRole here would
-    // silently strip a legitimate admin-toolRole key on an admin rotation.
+    // Rotation mints a new credential with the same toolRole, so it must obey
+    // the same grant rule as issuance: an admin cannot refresh an
+    // admin-toolRole key into a new one. Only the owner may do that.
     const old = found.key;
+    if (!canGrantToolRole(role, old.toolRole)) return fail("forbidden");
     const issued = await this.persistKey({
       userId: old.userId,
       name: old.name,

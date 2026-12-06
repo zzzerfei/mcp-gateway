@@ -59,7 +59,6 @@ export const ADMIN_ACTIONS: readonly AdminAction[] = [
 ];
 
 const READ_ACTIONS: readonly AdminAction[] = [
-  "users:read",
   "roles:read",
   "rbac:read",
   "settings:read",
@@ -73,6 +72,9 @@ const READ_ACTIONS: readonly AdminAction[] = [
   "breaker:read",
 ];
 
+// Admin-only reads. The user list is not part of the viewer's read-only console.
+const ADMIN_READS: readonly AdminAction[] = ["users:read"];
+
 // Day-to-day operation of the gateway: upstreams, tools and keys.
 const RUNTIME_WRITES: readonly AdminAction[] = [
   "upstreams:write",
@@ -84,7 +86,7 @@ const RUNTIME_WRITES: readonly AdminAction[] = [
 
 const GRANTS: Record<AdminRole, ReadonlySet<AdminAction>> = {
   owner: new Set(ADMIN_ACTIONS),
-  admin: new Set([...READ_ACTIONS, ...RUNTIME_WRITES]),
+  admin: new Set([...READ_ACTIONS, ...ADMIN_READS, ...RUNTIME_WRITES]),
   // A viewer may revoke its OWN key (the service checks ownership); issuing and
   // rotating stay closed because those mint or extend credentials.
   viewer: new Set([...READ_ACTIONS, "keys:revoke"]),

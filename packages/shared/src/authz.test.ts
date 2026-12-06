@@ -11,7 +11,6 @@ import {
 // Expected sets are written out independently of the implementation so this
 // file fails when the matrix drifts, not when the implementation is refactored.
 const READ_ACTIONS: AdminAction[] = [
-  "users:read",
   "roles:read",
   "rbac:read",
   "settings:read",
@@ -24,6 +23,9 @@ const READ_ACTIONS: AdminAction[] = [
   "changes:read",
   "breaker:read",
 ];
+
+// Admin-only reads: the viewer's read-only console does not include the user list.
+const ADMIN_READS: AdminAction[] = ["users:read"];
 
 const RUNTIME_WRITES: AdminAction[] = [
   "upstreams:write",
@@ -42,7 +44,7 @@ const OWNER_ONLY_WRITES: AdminAction[] = [
   "backups:write",
 ];
 
-const ALL = [...READ_ACTIONS, ...RUNTIME_WRITES, ...OWNER_ONLY_WRITES];
+const ALL = [...READ_ACTIONS, ...ADMIN_READS, ...RUNTIME_WRITES, ...OWNER_ONLY_WRITES];
 const ROLES: AdminRole[] = ["owner", "admin", "viewer"];
 
 function expectExactly(role: AdminRole, allowed: AdminAction[]): void {
@@ -62,11 +64,16 @@ describe("控制面授权矩阵 · can(role, action)", () => {
   });
 
   it("admin 拥有全部读 + 运行类写，不能改用户/角色/RBAC/设置/备份", () => {
-    expectExactly("admin", [...READ_ACTIONS, ...RUNTIME_WRITES]);
+    expectExactly("admin", [...READ_ACTIONS, ...ADMIN_READS, ...RUNTIME_WRITES]);
   });
 
   it("viewer 只读；唯一例外是撤销自己的 Key（所有权由服务层校验）", () => {
     expectExactly("viewer", [...READ_ACTIONS, "keys:revoke"]);
+  });
+
+  it("用户列表是 admin-only 读取：viewer 不能看", () => {
+    expect(can("admin", "users:read")).toBe(true);
+    expect(can("viewer", "users:read")).toBe(false);
   });
 
   it("未知角色一律拒绝", () => {

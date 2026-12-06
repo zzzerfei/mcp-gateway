@@ -323,6 +323,24 @@ describe("AC-15 · Key 签发、撤销、轮换的角色与归属", () => {
     expect((await rotate(viewerKey.value.key.id, admin)).status).toBe(200);
   });
 
+  it("admin 不能通过轮换刷新 admin toolRole 的 Key，owner 可以", async () => {
+    const keys = app.get(ApiKeyService);
+    // Only the owner may create an admin-toolRole key; the admin then must not
+    // be able to refresh it into a new credential.
+    const adminToolKey = await keys.issueKey(actorPayload(owner), {
+      userId: viewer.user.id,
+      name: `${RUN}-admin-tool-rotate`,
+      toolRole: "admin",
+    });
+    if (!adminToolKey.ok) throw new Error("fixture issuance failed");
+
+    const rotate = (account: Account) =>
+      send("post", `/api/keys/${adminToolKey.value.key.id}/rotate`, account.cookie, { graceMs: 0 });
+
+    expect((await rotate(admin)).status).toBe(403);
+    expect((await rotate(owner)).status).toBe(200);
+  });
+
   it("不存在的 Key 返回 404", async () => {
     expect(
       (await send("post", "/api/keys/999999/revoke", owner.cookie, { reason: "manual" })).status,
