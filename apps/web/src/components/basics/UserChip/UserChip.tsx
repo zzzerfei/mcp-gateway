@@ -4,9 +4,10 @@
 // is not the template's static "admin" label. Compact collapses to the avatar
 // on narrow screens but keeps the full identity in its accessible name.
 
+import type { AdminRole } from "@app/shared";
 import { cn } from "../../../lib/cn.ts";
 
-export type AdminRole = "owner" | "admin" | "viewer";
+export type { AdminRole };
 export type UserChipVariant = "full" | "compact";
 
 const ROLE_LABEL: Record<AdminRole, string> = {

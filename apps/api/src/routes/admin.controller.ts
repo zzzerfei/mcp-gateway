@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { RequireCapability, RolesGuard } from "../auth/authorization.ts";
 import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import type { TokenPayload } from "../auth/auth.service.ts";
@@ -28,7 +29,7 @@ import type { OverrideToolDto, PreviewRulesDto, RegisterUpstreamDto } from "../s
 const LIST_CHANGED = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
 
 @ApiTags("Admin")
-@UseGuards(JwtGuard)
+@UseGuards(JwtGuard, RolesGuard)
 @Controller("api")
 export class AdminController {
   constructor(
@@ -40,11 +41,13 @@ export class AdminController {
   ) {}
 
   @Get("tools")
+  @RequireCapability("tools:read")
   tools(): Array<{ name: string; description: string; inputSchema: unknown }> {
     return this.registry.listFor(new Set(this.registry.allToolNames()));
   }
 
   @Post("tools/:name/override")
+  @RequireCapability("tools:write")
   @HttpCode(HttpStatus.OK)
   async override(
     @Param("name") name: string,
@@ -71,17 +74,20 @@ export class AdminController {
   }
 
   @Post("rbac/preview")
+  @RequireCapability("rbac:read")
   @HttpCode(HttpStatus.OK)
   preview(@Body() dto: PreviewRulesDto): string[] {
     return [...this.rbac.computeWithRules(dto.rules, this.registry.allToolNames())].sort();
   }
 
   @Get("upstreams")
+  @RequireCapability("upstreams:read")
   upstreams(): Promise<UpstreamRecord[]> {
     return this.registryRepo.listUpstreams();
   }
 
   @Post("upstreams")
+  @RequireCapability("upstreams:write")
   @HttpCode(HttpStatus.CREATED)
   async register(
     @Body() dto: RegisterUpstreamDto,
@@ -129,6 +135,7 @@ export class AdminController {
   }
 
   @Delete("upstreams/:name")
+  @RequireCapability("upstreams:write")
   @HttpCode(HttpStatus.OK)
   async disable(
     @Param("name") name: string,

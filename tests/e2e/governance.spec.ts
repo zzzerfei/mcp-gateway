@@ -1,17 +1,13 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { E2E_OWNER } from "./accounts.ts";
 import { WORKER_URL } from "./ports.ts";
 
 // ⑤b main-flow regression derived from BOT-2 and BOT-4.
 //
 // Serial: BOT-4 disables a tool the later assertion calls, and both share the
-// one throwaway database. The restricted account is used deliberately — BOT-3
-// (auth.spec.ts) rotates the bootstrap owner's password to a new value.
+// one throwaway database. Writes use the E2E owner fixture from boot.ts; the
+// bootstrap owner is avoided because auth.spec.ts rotates its password.
 test.describe.configure({ mode: "serial" });
-
-const RESTRICTED = {
-  email: "restricted@example.com",
-  password: "restricted-demo-password",
-};
 
 const MCP_HEADERS = (key: string) => ({
   authorization: `Bearer ${key}`,
@@ -19,7 +15,7 @@ const MCP_HEADERS = (key: string) => ({
 });
 
 async function issueRestrictedKey(request: APIRequestContext): Promise<string> {
-  const login = await request.post("/api/auth/login/password", { data: RESTRICTED });
+  const login = await request.post("/api/auth/login/password", { data: E2E_OWNER });
   expect(login.status()).toBe(200);
   const issued = await request.post("/api/keys", {
     data: { name: `bot-${Date.now()}`, toolRole: "restricted" },
@@ -95,8 +91,8 @@ test("BOT-2 restricted 角色 tools/list 与 tools/call 同源：列出即可调
 
 test("BOT-4 工具目录下线工具后，MCP 调用返回 TOOL_NOT_FOUND", async ({ page, request }) => {
   await page.goto("/login");
-  await page.getByLabel(/邮箱/).fill(RESTRICTED.email);
-  await page.getByLabel(/^密码/).fill(RESTRICTED.password);
+  await page.getByLabel(/邮箱/).fill(E2E_OWNER.email);
+  await page.getByLabel(/^密码/).fill(E2E_OWNER.password);
   await page.getByRole("button", { name: "登录" }).click();
   await expect(page).toHaveURL(/\/$/);
 

@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { RequireCapability, RolesGuard } from "../auth/authorization.ts";
 import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import type { TokenPayload } from "../auth/auth.service.ts";
@@ -19,7 +20,7 @@ import { PermissionService } from "../governance/permission.service.ts";
 import { RolePreviewDto, SaveRulesDto, RollbackDto } from "../schemas/admin.ts";
 
 @ApiTags("Permissions")
-@UseGuards(JwtGuard)
+@UseGuards(JwtGuard, RolesGuard)
 @Controller("api")
 export class PermissionController {
   constructor(
@@ -28,16 +29,19 @@ export class PermissionController {
   ) {}
 
   @Get("permissions/matrix")
+  @RequireCapability("rbac:read")
   matrix(@Query("upstream") upstream?: string) {
     return this.permissions.matrix(upstream);
   }
 
   @Get("roles")
+  @RequireCapability("roles:read")
   roles() {
     return this.repo.listRoles();
   }
 
   @Get("roles/:name/rules")
+  @RequireCapability("rbac:read")
   rules(@Param("name") name: string) {
     return this.repo.roleRulesWithMeta(name);
   }
@@ -45,6 +49,7 @@ export class PermissionController {
   // dryRun never writes: the preview uses computeWithRules, the same
   // first-match function as list/call, so "preview is what you get" holds.
   @Put("roles/:name/rules")
+  @RequireCapability("rbac:write")
   @HttpCode(HttpStatus.OK)
   async saveRules(
     @Param("name") name: string,
@@ -56,12 +61,14 @@ export class PermissionController {
   }
 
   @Post("permissions/preview")
+  @RequireCapability("rbac:read")
   @HttpCode(HttpStatus.OK)
   preview(@Body() dto: RolePreviewDto) {
     return this.permissions.preview(dto.role, dto.rules);
   }
 
   @Post("roles/:name/rules/rollback")
+  @RequireCapability("rbac:write")
   @HttpCode(HttpStatus.OK)
   async rollback(
     @Param("name") name: string,

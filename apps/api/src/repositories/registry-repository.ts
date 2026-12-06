@@ -60,6 +60,16 @@ export class RegistryRepository {
     }));
   }
 
+  /** Keys may only bind a data-plane role that actually exists. */
+  async roleExists(name: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ name: roles.name })
+      .from(roles)
+      .where(eq(roles.name, name))
+      .limit(1);
+    return Boolean(row);
+  }
+
   async roleRulesWithMeta(role: string): Promise<Rule[]> {
     const rows = await this.db
       .select()

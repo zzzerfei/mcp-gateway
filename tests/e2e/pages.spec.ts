@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { E2E_OWNER } from "./accounts.ts";
 import { WORKER_URL } from "./ports.ts";
 
 // ⑤b main-flow regression for the two B4c pages.
@@ -7,15 +8,9 @@ import { WORKER_URL } from "./ports.ts";
 // API tests have no browser, so query hooks, cache invalidation and a real
 // fetch across the Vite proxy are only proven here.
 //
-// Serial: both tests share the restricted account and the one throwaway DB.
-// BOT-3 (auth.spec.ts) rotates the owner password, so this file stays with the
-// restricted user.
+// Serial: both tests share the E2E owner fixture and the one throwaway DB.
+// Issuing/revoking keys is owner/admin only; the viewer account is read-only.
 test.describe.configure({ mode: "serial" });
-
-const RESTRICTED = {
-  email: "restricted@example.com",
-  password: "restricted-demo-password",
-};
 
 const MCP_HEADERS = (key: string) => ({
   authorization: `Bearer ${key}`,
@@ -24,14 +19,14 @@ const MCP_HEADERS = (key: string) => ({
 
 async function login(page: Page): Promise<void> {
   await page.goto("/login");
-  await page.getByLabel(/邮箱/).fill(RESTRICTED.email);
-  await page.getByLabel(/^密码/).fill(RESTRICTED.password);
+  await page.getByLabel(/邮箱/).fill(E2E_OWNER.email);
+  await page.getByLabel(/^密码/).fill(E2E_OWNER.password);
   await page.getByRole("button", { name: "登录" }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 
 async function loginRequest(request: APIRequestContext): Promise<void> {
-  const login = await request.post("/api/auth/login/password", { data: RESTRICTED });
+  const login = await request.post("/api/auth/login/password", { data: E2E_OWNER });
   expect(login.status()).toBe(200);
 }
 

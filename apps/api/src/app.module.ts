@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { ApiKeyService } from "./auth/apikey.service.ts";
 import { AuthService } from "./auth/auth.service.ts";
+import { RolesGuard } from "./auth/authorization.ts";
 import { ApiKeyGuard, JwtGuard } from "./auth/guards.ts";
 import { RbacService } from "./auth/rbac.service.ts";
 import { CONFIG, loadConfig } from "./config.ts";
@@ -87,6 +88,7 @@ class ConfigModule {}
     MetricsService,
     ApiKeyGuard,
     JwtGuard,
+    RolesGuard,
     { provide: GOVERNANCE_STATE, useClass: InMemoryGovernanceState },
   ],
   exports: [GOVERNANCE_STATE],

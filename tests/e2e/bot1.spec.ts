@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { E2E_OWNER } from "./accounts.ts";
 import { BASE_URL, WORKER_URL } from "./ports.ts";
 
 // ⑤b main-flow regression derived from BOT-1 (AC-1): a data-plane Bearer key
@@ -6,14 +7,9 @@ import { BASE_URL, WORKER_URL } from "./ports.ts";
 // browser origin with 403.
 //
 // The seed prints its demo keys to the boot log only, so this spec issues its
-// own key for the restricted demo user — the same endpoint the console uses.
-// BOT-3 rotates the owner password, so this test deliberately stays with the
-// restricted account (workers=1 in playwright.config.ts).
-
-const RESTRICTED = {
-  email: "restricted@example.com",
-  password: "restricted-demo-password",
-};
+// own key — the same endpoint the console uses. Issuing is owner/admin only,
+// so it uses the E2E owner fixture (boot.ts); the restricted account is a
+// viewer and can no longer mint keys.
 
 function initialize(id: number) {
   return {
@@ -30,7 +26,7 @@ function initialize(id: number) {
 test("BOT-1 Bearer Key initialize 返回 Mcp-Session-Id 与协议版本，非法 Origin 403", async ({
   request,
 }) => {
-  const login = await request.post("/api/auth/login/password", { data: RESTRICTED });
+  const login = await request.post("/api/auth/login/password", { data: E2E_OWNER });
   expect(login.status()).toBe(200);
 
   const issued = await request.post("/api/keys", {

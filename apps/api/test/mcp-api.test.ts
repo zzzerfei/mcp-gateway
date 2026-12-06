@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiKeyService } from "../src/auth/apikey.service.ts";
+import type { TokenPayload } from "../src/auth/auth.service.ts";
 import { loadConfig } from "../src/config.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
@@ -26,22 +27,28 @@ beforeAll(async () => {
   const users = app.get(IdentityRepository);
   const owner = await users.findUserByEmail(config.bootstrapEmail);
   const restricted = await users.findUserByEmail("restricted@example.com");
-  adminKey = (
-    await keys.issue({
-      userId: owner!.id,
-      userName: owner!.email,
-      name: "test-admin",
-      toolRole: "admin",
-    })
-  ).raw;
-  restrictedKey = (
-    await keys.issue({
-      userId: restricted!.id,
-      userName: restricted!.email,
-      name: "test-restricted",
-      toolRole: "restricted",
-    })
-  ).raw;
+  if (!owner || !restricted) throw new Error("seed users are missing");
+  const ownerActor: TokenPayload = {
+    sub: owner.id,
+    email: owner.email,
+    adminRole: owner.adminRole,
+    toolRole: owner.toolRole,
+    mustChangePassword: false,
+    kind: "access",
+  };
+  const admin = await keys.issueKey(ownerActor, {
+    userId: owner.id,
+    name: "test-admin",
+    toolRole: "admin",
+  });
+  const restrictedIssued = await keys.issueKey(ownerActor, {
+    userId: restricted.id,
+    name: "test-restricted",
+    toolRole: "restricted",
+  });
+  if (!admin.ok || !restrictedIssued.ok) throw new Error("test key issuance failed");
+  adminKey = admin.value.raw;
+  restrictedKey = restrictedIssued.value.raw;
 });
 
 afterAll(async () => {

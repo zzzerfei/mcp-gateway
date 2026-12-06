@@ -27,6 +27,7 @@ import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { E2E_OWNER } from "./accounts.ts";
 import { BASE_URL, MOCK_PORT, SLOT, VITE_PORT, WORKER_PORT, WORKER_URL } from "./ports.ts";
 import { type EphemeralPostgres, startEphemeralPostgres } from "./postgres.ts";
 
@@ -197,6 +198,15 @@ export async function bootStack(): Promise<Stack> {
       // Seed's upstream rows must point at THIS stack's mock server, not the
       // default 8788 which another slot may own.
       MOCK_UPSTREAM_ORIGIN: `http://127.0.0.1:${MOCK_PORT}`,
+    });
+
+    // The write-path regression specs need an owner whose credentials do not
+    // change mid-suite. This account exists only in the throwaway E2E database.
+    log("creating E2E owner fixture…");
+    await runToEnd("pnpm", ["exec", "tsx", "scripts/e2e-owner.ts"], API_DIR, "e2e-owner", {
+      DATABASE_URL: databaseUrl,
+      E2E_OWNER_EMAIL: E2E_OWNER.email,
+      E2E_OWNER_PASSWORD: E2E_OWNER.password,
     });
 
     log(`starting mock MCP upstream on :${MOCK_PORT}…`);

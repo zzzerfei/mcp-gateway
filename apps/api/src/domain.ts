@@ -36,6 +36,19 @@ export interface ApiKeyRecord {
   createdAt: number;
 }
 
+/** A key joined to its owner, for ownership and visibility decisions. */
+export interface ApiKeyWithOwner {
+  key: ApiKeyRecord;
+  userEmail: string;
+  userAdminRole: string;
+}
+
+/** Management view returned by GET /api/keys. Never carries the hash. */
+export interface ManagedApiKeyRecord extends ApiKeyRecord {
+  userEmail: string;
+  canManage: boolean;
+}
+
 export interface Rule {
   effect: "allow" | "deny";
   pattern: string;

@@ -27,3 +27,7 @@ export interface ApiError {
   /** Present only for validation failures, keyed by field name. */
   fields?: Record<string, string>;
 }
+
+// Control-plane policy is part of the cross-tier contract: the API enforces it
+// and the web gates navigation/actions with the same functions.
+export * from "./authz.ts";

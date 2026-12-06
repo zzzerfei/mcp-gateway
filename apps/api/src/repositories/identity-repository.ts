@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { DATABASE, type Database } from "../db/database.module.ts";
 import { apiKeys, emailCodes, users } from "../db/schema.ts";
-import type { ApiKeyRecord, DomainUser, EmailCode } from "../domain.ts";
+import type { ApiKeyRecord, ApiKeyWithOwner, DomainUser, EmailCode } from "../domain.ts";
 
 @Injectable()
 export class IdentityRepository {
@@ -108,17 +108,21 @@ export class IdentityRepository {
     toolRole: string;
     expiresAt: number | null;
     createdBy: string;
-  }): Promise<void> {
-    await this.db.insert(apiKeys).values({
-      userId: input.userId,
-      keyHash: input.keyHash,
-      keyPrefix: input.keyPrefix,
-      name: input.name,
-      toolRole: input.toolRole,
-      expiresAt: input.expiresAt,
-      createdBy: input.createdBy,
-      createdAt: Date.now(),
-    });
+  }): Promise<number> {
+    const [row] = await this.db
+      .insert(apiKeys)
+      .values({
+        userId: input.userId,
+        keyHash: input.keyHash,
+        keyPrefix: input.keyPrefix,
+        name: input.name,
+        toolRole: input.toolRole,
+        expiresAt: input.expiresAt,
+        createdBy: input.createdBy,
+        createdAt: Date.now(),
+      })
+      .returning({ id: apiKeys.id });
+    return row.id;
   }
 
   async keyByHash(hash: string): Promise<(ApiKeyRecord & { keyHash: string }) | null> {
@@ -138,6 +142,38 @@ export class IdentityRepository {
       .where(and(eq(apiKeys.userId, userId)))
       .orderBy(desc(apiKeys.createdAt));
     return rows.map((row) => this.toKey(row));
+  }
+
+  /** Admin/owner list: every key plus the owner's email and control-plane role. */
+  async listKeysWithOwner(): Promise<ApiKeyWithOwner[]> {
+    const rows = await this.db
+      .select({ key: apiKeys, userEmail: users.email, userAdminRole: users.adminRole })
+      .from(apiKeys)
+      .innerJoin(users, eq(apiKeys.userId, users.id))
+      .orderBy(desc(apiKeys.createdAt));
+    return rows.map((row) => this.toKeyWithOwner(row));
+  }
+
+  async keyWithOwnerById(id: number): Promise<ApiKeyWithOwner | null> {
+    const [row] = await this.db
+      .select({ key: apiKeys, userEmail: users.email, userAdminRole: users.adminRole })
+      .from(apiKeys)
+      .innerJoin(users, eq(apiKeys.userId, users.id))
+      .where(eq(apiKeys.id, id))
+      .limit(1);
+    return row ? this.toKeyWithOwner(row) : null;
+  }
+
+  private toKeyWithOwner(row: {
+    key: typeof apiKeys.$inferSelect;
+    userEmail: string;
+    userAdminRole: string;
+  }): ApiKeyWithOwner {
+    return {
+      key: this.toKey(row.key),
+      userEmail: row.userEmail,
+      userAdminRole: row.userAdminRole,
+    };
   }
 
   async countActiveKeysByToolRole(role: string): Promise<number> {
