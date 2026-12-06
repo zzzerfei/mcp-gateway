@@ -12,9 +12,9 @@
 
 | 用途 | 选型 | 版本 | 为什么是它 |
 | --- | --- | --- | --- |
-| 包管理 | pnpm workspace | 10.x | monorepo 里各包可用不同版本的同一依赖（前端吃 Vite 8，后端按 Cloudflare 的兼容矩阵走），互不绑架 |
+| 包管理 | pnpm workspace | 10.33 | monorepo 里各包可用不同版本的同一依赖（前端吃 Vite 8，后端吃 NestJS 11），互不绑架 |
 | 语言 | TypeScript | 5.9 | 刻意没上 7.x：那是有破坏性变更的大版本，生态尚未沉淀 |
-| 测试运行器 | Vitest | 4.1 | 一个运行器覆盖 node、浏览器、workerd 三种环境，配置与心智只有一套 |
+| 测试运行器 | Vitest | 4.1 | 一个运行器覆盖 node 与真实 Chromium 两种环境；后端测试连一次性真实 Postgres |
 | Lint + 格式化 | Biome | 2.5 | 一个工具做完 eslint + prettier 两件事，没有两套配置要互相迁就；Rust 实现，全仓扫一遍 ~200ms，所以能放进 pre-commit 而不惹人烦 |
 | Git 钩子 | husky + lint-staged | 9 / 17 | pre-commit 只处理暂存文件，pre-push 跑 typecheck |
 
@@ -40,13 +40,16 @@
 
 | 用途 | 选型 | 版本 | 为什么是它 |
 | --- | --- | --- | --- |
-| 运行时 | Cloudflare Workers | — | 边缘部署；一个 origin 同时提供 SPA 与 API，因此两端都不需要 CORS 代码 |
-| Web 框架 | Hono | 4.13 | Workers 生态的事实标准，极轻量；app 本身就是 fetch handler，能直接丢进测试 |
-| 契约与校验 | Zod + `@hono/zod-openapi` | 4.4 / 1.5 | 一份 schema 同时产出**校验、TS 类型、OpenAPI spec、交互式文档**，四者不可能不一致 |
-| API 文档 | Scalar | 0.11 | `/docs` 交互式控制台，是后端版的 Storybook |
-| 数据库 | Cloudflare D1 | — | SQLite 语义，与 Workers 同源 |
+| 运行时 | Node.js | 22（容器；本机 ≥ 20） | 常驻进程：需要进程内治理状态、原始 HTTP 流与 `pg_dump` 子进程。放弃 Cloudflare 的理由见 [ADR 0004](../../../docs/adr/0004-no-cloudflare.md) |
+| Web 框架 | NestJS + Express | 11 / 5 | Controller、Guard、Pipe、生命周期都是显式的一层；`@Req()/@Res()` 拿得到 Express 原始 req/res，MCP 的 SSE 与裸 body 才做得了 |
+| 契约与校验 | Zod + 自研 `createZodDto` / `ZodValidationPipe` | 4.4 | 一份 schema 同时产出**运行时校验、TS 类型、Swagger DTO 元数据**，三者不可能不一致 |
+| API 文档 | `@nestjs/swagger`（Swagger UI） | 11 | `/docs` 交互式控制台 + `/openapi.json` 机器契约，与运行时共用同一份 decorator 元数据 |
+| 数据库 | PostgreSQL | 16 | 多用户、事务、备份/恢复都成熟；Docker Compose 单机即可生产化 |
 | ORM | Drizzle | 0.45 | `db/schema.ts` 一份定义生成 migration **并**推导行类型；改列名是编译错，不是线上事故 |
-| 后端测试 | vitest-pool-workers | 0.21 | 测试跑在真实 workerd + 真实 D1 上，不是 mock |
+| 数据库驱动 | node-postgres（`pg`） | 8 | Drizzle 的 node-postgres adapter；连接池建在 `db/database.module.ts` |
+| 鉴权 | jose + `node:crypto` | 6.1 | JWT 控制面 Cookie、API Key 哈希、凭据 AES-256-GCM 加密 |
+| 邮件 | nodemailer | 7 | 验证码邮件；QQ/163 SMTP 授权码即可，无付费服务 |
+| 后端测试 | Vitest + Supertest | 4.1 / 7.1 | 服务层用 Nest `TestingModule`；路由层直接打真实 `AppModule`，库是一次性真实 Postgres |
 
 ### 端到端
 
@@ -63,6 +66,18 @@
 - **DDD 那一整套形式**（实体／值对象／聚合根）—— 只借了依赖倒置这条约束，
   理由见 [backend-architecture.md](./backend-architecture.md)。
 
+### 单实例前提
+
+会话、令牌桶、三态熔断、并发槽在 `GovernanceState` 接口后面
+（`governance/state.ts` 与 `InMemoryGovernanceState`）；上游探活的失败计数在
+`gateway/upstream-manager.service.ts` 的进程内 Map 里。因此：
+
+- compose **固定一个 `api` 副本**。不要把 `/mcp` 或 `/api` 轮询到多个 API 容器 ——
+  会话查不到、限流计数分裂、熔断各自为政。
+- 水平扩展前先实现 `GovernanceState` 的 Redis 版本（业务代码只依赖接口与
+  `GOVERNANCE_STATE` 注入令牌），并把上游探活计数一并外置。这就是
+  [ADR 0003](../../../docs/adr/0003-backend-runtime.md) 的复审条件。
+
 ### 升级依赖之前
 
 **先读 [gotchas.md](./gotchas.md)。** 那里记着这套组合里所有"上游文档和实际不一致"
@@ -77,25 +92,60 @@
 │   │   │   ├── components/{basics,composites,business}/<组件>/
 │   │   │   ├── pages/<页面>/     index.tsx 布局 + <模块>/ 切片
 │   │   │   │                     模块的 index.tsx 是唯一取数层
-│   │   │   ├── api/              client.ts（唯一 fetch）+ query hooks
+│   │   │   ├── api/              client.ts（唯一 fetch）+ 各域的 query hooks 与缓存键
 │   │   │   ├── routes/           文件式路由
 │   │   │   ├── mocks/            story 固定数据
-│   │   │   └── styles.css        Tailwind @theme 设计令牌
+│   │   │   └── styles.css        Tailwind @theme 设计令牌（由 DESIGN.md 生成）
 │   │   └── .storybook/
 │   └── api/
 │       ├── src/
-│       │   ├── index.ts          app 装配 + /openapi.json + /docs
-│       │   ├── routes/           HTTP + OpenAPI 声明
-│       │   ├── services/         业务规则（不含 HTTP）
+│       │   ├── main.ts           bootstrap：关默认 body parser，/api 挂 JSON，全局 Zod 管道
+│       │   ├── app.module.ts     Nest 模块装配（controllers + providers）
+│       │   ├── config.ts         env 读取；production 缺 DATABASE_URL 直接拒绝启动
+│       │   ├── common/           ServiceResult / 错误码 / 日志 / 安全文案 / 事件循环
+│       │   ├── db/
+│       │   │   ├── schema.ts     Postgres 表定义（**表结构的真源**）
+│       │   │   ├── database.module.ts  连接池 + Drizzle 实例（DATABASE 注入令牌）
+│       │   │   └── migrate.ts    drizzle migrator；db:migrate 与容器启动共用
+│       │   ├── domain.ts         领域对象（数据库行不越出 repository）
 │       │   ├── repositories/     唯一访问数据库的地方
-│       │   ├── db/schema.ts      Drizzle 表定义（表结构的真源）
-│       │   └── schemas/          Zod 契约（校验+类型+文档同源）
+│       │   ├── schemas/          Zod 契约 + createZodDto（校验 / 类型 / Swagger 同源）
+│       │   ├── auth/             登录 / JWT / API Key / RBAC / 守卫 / 邮件
+│       │   ├── gateway/          注册表 / 上游管理 / 治理路由 / SSRF
+│       │   ├── governance/       限流 / 熔断 / 并发 / 审计 / 脱敏 / 报表 / 设置 / 备份
+│       │   ├── transport/        MCP Controller（手写 JSON-RPC + SSE + 原始 body）
+│       │   ├── routes/           REST Controller + Swagger 声明（*.controller.ts）
+│       │   └── seed.ts           幂等 seed（bootstrap owner、角色、设置、mock 上游、demo Key）
 │       ├── migrations/           由 db:generate 从 schema.ts 生成
-│       ├── test/                 真实 D1 测试 + 契约测试
-│       └── wrangler{,.staging,.production}.jsonc   本地/测试 · staging · production
-├── packages/shared/src/index.ts  跨端契约
-└── tests/e2e/                    boot.ts 起真实栈（一次性 D1）+ ⑤b 主流程回归用例
+│       ├── scripts/              mock-mcp-server.ts（开发与 E2E 用）
+│       └── test/                 Nest TestingModule 服务测试 + Supertest 路由测试
+├── packages/shared/src/index.ts  跨端契约（前后端都需要才进）
+├── tests/e2e/                    boot.ts 起真实栈（一次性 Postgres）+ Playwright 回归
+├── Dockerfile                    API 多阶段镜像（Node 22 + pg_dump）
+├── Dockerfile.web                SPA 构建 + Nginx 镜像
+├── docker-compose.yml            postgres / api / nginx
+├── nginx.conf                    单 origin 静态托管与反代
+└── .env.example                  部署变量占位符（不含真实 secret）
 ```
+
+`auth/`、`gateway/`、`governance/` 里被 `@Injectable()` 标注的 `*.service.ts`
+就是后端架构里的 **services 层** —— 按领域归目录，而不是再套一个 `services/`。
+约束不变：不 import HTTP 类型，业务失败用 `ServiceResult` 表达。
+
+### 常用命令
+
+| 目的 | 命令 |
+| --- | --- |
+| 建表 / seed | `pnpm db:migrate` · `pnpm db:seed`（默认连 `DATABASE_URL`） |
+| API（本地） | `pnpm --filter @app/api build` → `PORT=8787 pnpm --filter @app/api start` |
+| 前端 | `pnpm dev`（Vite `:5173`，代理 `/api`、`/docs`、`/openapi.json` 到 `:8787`） |
+| Storybook | `pnpm --filter @app/web storybook`（`:6006`） |
+| 全量验证 | `pnpm test:all` |
+| 单层测试 | `pnpm test:unit` · `pnpm test:stories` · `pnpm test:service` · `pnpm test:api` |
+| 真实栈 | `pnpm e2e:boot`（⑤a 用）· `pnpm e2e:regression`（⑤b） |
+
+API 不能用 `pnpm dev:api`（`tsx` 不生成 decorator metadata，Nest DI 会失败）；
+先 `build` 再 `start`，原因见 [gotchas.md](./gotchas.md)。
 
 ## 三、前端架构
 
@@ -105,7 +155,7 @@
 ## 四、后端架构
 
 见 [backend-architecture.md](./backend-architecture.md)。核心一句：
-**四层，依赖只指向内部** —— routes 只管 HTTP，services 不许 import HTTP 类型，
+**四层，依赖只指向内部** —— controllers 只管 HTTP，业务服务不许 import HTTP 类型，
 repositories 是唯一访问数据库的地方，`db/schema.ts` 是表结构的真源、
 `schemas/` 是校验/类型/文档的单一真源。
 
@@ -121,5 +171,6 @@ repositories 是唯一访问数据库的地方，`db/schema.ts` 是表结构的�
 
 ## 七、部署方案
 
-见 [deployment.md](./deployment.md) —— 单 origin 架构、三份 wrangler 配置、首次部署步骤、构建顺序；
-上线后的观察与回滚见 [operations.md](./operations.md)。
+见 [deployment.md](./deployment.md) —— Docker Compose 三容器（Nginx / NestJS / Postgres）、
+单 origin、首次部署与 secret、日常发布；上线后的观察与回滚见
+[operations.md](./operations.md)。

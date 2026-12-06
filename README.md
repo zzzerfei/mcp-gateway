@@ -53,11 +53,15 @@ MOCK_UPSTREAM_ORIGIN=http://127.0.0.1:8788 pnpm db:seed
 
 # 3) 三个终端
 pnpm --filter @app/api mock:upstream   # 终端 1：mock MCP 上游（:8788，seed 的 demo 上游指向这里）
-PORT=8787 pnpm dev:api                 # 终端 2：NestJS（:8787，API 文档 /docs）
+pnpm --filter @app/api build
+PORT=8787 pnpm --filter @app/api start # 终端 2：NestJS（:8787，API 文档 /docs）
 pnpm dev                               # 终端 3：Vite（:5173，/api 代理到 8787）
-pnpm storybook                         # 可选：组件工作台（:6006）
+pnpm --filter @app/web storybook       # 可选：组件工作台（:6006）
 ```
 
+- API 必须用 `tsc` 编译后运行：`tsx` / esbuild 不生成 decorator metadata，
+  `pnpm dev:api`（`tsx watch`）会让 Nest DI 报 undefined dependency。改后端后重新
+  `build` 再启动，根因见 `.agents/skills/project-guide/gotchas.md`。
 - Vite 的 `/api` 代理默认指向 `127.0.0.1:8787`，所以 dev API 用 `PORT=8787` 启动。
 - 本地想走邮箱验证码登录，设 `EMAIL_CODE_TEST_MODE=1`（验证码直接进响应，不发信）；
   否则需要配置 `SMTP_*`。

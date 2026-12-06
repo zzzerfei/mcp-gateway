@@ -19,7 +19,7 @@ MCP 工具治理网关：对上唯一 MCP Server，对下聚合 N 个上游，�
 2. **一套从需求到上线的 skill 流水线。** 审问需求 → 落 spec → 设计（线框图 + 设计系统）
    → TDD 开发 → 分层测试 → 发布，每一步都有对应的 skill，且明确了在哪一步该停下来等人确认。
 
-前后端各有一个"文档即契约"的门面（Storybook 与 Scalar `/docs`），
+前后端各有一个"文档即契约"的门面（Storybook 与 Swagger `/docs`），
 两者都由真源（`DESIGN.md` 与 `db/schema.ts`）生成，所以不会腐烂。
 
 ## 技术栈
@@ -31,9 +31,9 @@ MCP 工具治理网关：对上唯一 MCP Server，对下聚合 N 个上游，�
 | 组件开发 | Storybook 10.5 + `@storybook/tanstack-react` |
 | 组件测试 | `play()` + `@storybook/addon-vitest`（真实浏览器）+ `addon-a11y` |
 | AI 接入 | `@storybook/addon-mcp`（preview 状态，取舍见 ADR 0001） |
-| 后端 | Cloudflare Workers + Hono + Zod + Drizzle ORM + D1（四层分层） |
-| API 文档 | OpenAPI 3.1 自动生成 + Scalar 交互式控制台（`/docs`） |
-| 测试 | Vitest 4 · `@cloudflare/vitest-pool-workers`（真实 D1） |
+| 后端 | NestJS 11 + Express 5 + Zod + Drizzle ORM + PostgreSQL 16（四层分层） |
+| API 文档 | `@nestjs/swagger` 自动生成 + Swagger UI（`/docs`、`/openapi.json`） |
+| 测试 | Vitest 4 · Supertest（真实 Postgres）· Storybook play · Playwright |
 
 选型理由与已核实的版本约束（例如 TanStack 适配器要求 Vite ≥ 7、`@storybook/test`
 已废弃需改用 `storybook/test`）写在 [architecture.md](./architecture.md)。
@@ -43,7 +43,7 @@ MCP 工具治理网关：对上唯一 MCP Server，对下聚合 N 个上游，�
 ```
 ├── apps/
 │   ├── web/          前端 SPA（组件三层 + 页面/模块 + 对接层）
-│   └── api/          Worker + D1（后端四层，同时托管构建后的 SPA）
+│   └── api/          NestJS + Postgres（后端四层；Nginx 同 origin 提供 SPA 与 API）
 ├── packages/
 │   └── shared/       跨端契约（前后端都需要才能进）
 ├── .agents/skills/   研发流程 skill（见下）—— 真身在这里
@@ -60,20 +60,28 @@ MCP 工具治理网关：对上唯一 MCP Server，对下聚合 N 个上游，�
 
 ## 三分钟跑起来
 
+前置：一个可连的 PostgreSQL 16（本机安装或 Docker），以及 `DATABASE_URL`。
+
 ```bash
 pnpm install
-pnpm --filter @app/api db:migrate:local   # 建本地 D1 表
+pnpm db:migrate                          # 建表（默认 postgres://localhost/mcp_gateway）
+pnpm db:seed                             # 可选：bootstrap owner + 角色/设置 + mock 上游 + demo Key
 
-pnpm dev:api      # 终端 1：Worker（:8787，API 文档在 /docs）
-pnpm dev          # 终端 2：前端（:5173，/api 代理到 8787）
-pnpm storybook    # 终端 3：Storybook（:6006，MCP 在 /mcp）
+pnpm --filter @app/api build
+PORT=8787 pnpm --filter @app/api start   # 终端 1：API（:8787，文档在 /docs）
+pnpm dev                                 # 终端 2：前端（:5173，/api、/docs 代理到 8787）
+pnpm --filter @app/web storybook         # 终端 3：Storybook（:6006，MCP 在 /mcp）
 ```
+
+`pnpm --filter @app/api mock:upstream` 起 mock 上游（:8788），seed 的 demo 上游指向它。
+API **不能**走 `pnpm dev:api`：`tsx` 不生成 decorator metadata，Nest DI 会报
+undefined dependency；先 `build` 再 `start`，根因见 [gotchas.md](./gotchas.md)。
 
 两套"文档即契约"的门面，前后端各一个，且各自都有上游的真源：
 
 | | 前端 | 后端 |
 | --- | --- | --- |
-| 门面 | Storybook `:6006` | Scalar `/docs` |
+| 门面 | Storybook `:6006` | Swagger UI `/docs` |
 | 真源 | `DESIGN.md`（token + 组件清单） | `db/schema.ts` + Zod schema |
 | 为什么不腐烂 | story 就是测试；token 与组件清单都来自 `DESIGN.md` | 文档由做校验的那份 schema 生成 |
 
@@ -97,8 +105,8 @@ pnpm test:all     # lint + tokens + typecheck + 单元/API + story + 主流程�
 | --- | --- | --- |
 | `pnpm test:unit` | ① 纯函数（node） | ~10ms |
 | `pnpm test:stories` | ② 组件/页面行为（Chromium） | ~30s |
-| `pnpm test:service` | ③ 业务规则（无 HTTP） | ~2s |
-| `pnpm test:api` | ④ 路由与 OpenAPI 契约 | ~2s |
+| `pnpm test:service` | ③ 业务规则（无 HTTP；global setup 起一次性 Postgres） | ~2s |
+| `pnpm test:api` | ④ 路由与 OpenAPI 契约（真实 AppModule + 一次性 Postgres） | ~2s |
 | `pnpm e2e:boot` + chrome-devtools | ⑤a e2e:bot（spec 的 BOT 用例，agent 逐条跑） | 按用例数 |
 | `pnpm e2e:regression` | ⑤b 主流程回归（Playwright） | ~40s |
 
@@ -112,13 +120,14 @@ pnpm test:all     # lint + tokens + typecheck + 单元/API + story + 主流程�
 提交时 pre-commit 会自动对暂存文件跑一遍，push 前跑 typecheck。
 **单文件超过 500 行会直接报错** —— 这条硬约束由 Biome 强制，见
 [code-standards.md](./code-standards.md)。
-`pnpm e2e:boot` 起真实本地栈并停在前台（一次性数据库，Ctrl-C 即删），供人或 agent 用
-chrome-devtools 探查；多个栈并行用 `E2E_SLOT=<n>` 错开端口。
+`pnpm e2e:boot` 起真实本地栈并停在前台（一次性 Postgres，停栈即停；临时目录交给
+操作系统回收），供人或 agent 用 chrome-devtools 探查；多个栈并行用
+`E2E_SLOT=<n>` 错开端口。
 
-部署与上线后运维：`pnpm deploy:staging` / `pnpm deploy:production`（各读自己的
-wrangler 配置，**永远不部署 `wrangler.jsonc`**），`pnpm logs:production` 看实时日志、
-`pnpm versions:production` 看版本、`pnpm rollback:production` 回滚 ——
-见 [deployment.md](./deployment.md) 与 [operations.md](./operations.md)。
+部署与上线后运维：在常驻 worktree 里 `docker compose build && docker compose up -d`
+（API 容器启动先跑 `node dist/db/migrate.js`），日志、回滚与数据恢复见
+[deployment.md](./deployment.md) 与 [operations.md](./operations.md)。compose 固定
+单副本：进程内状态不跨实例（见 [architecture.md](./architecture.md) 的「单实例前提」）。
 
 ## AI Native 研发流程
 
@@ -164,7 +173,7 @@ spec 里定下的「涉及层与路径」决定（纯后端需求整段跳过设
 - [backend-architecture.md](./backend-architecture.md) —— 后端四层与可执行契约
 - [code-standards.md](./code-standards.md) —— 注释准则、各层准入检查表、命名与无障碍约定
 - [testing.md](./testing.md) —— 五层测试的职责、命令与分界
-- [deployment.md](./deployment.md) —— 单 origin 架构、三份 wrangler 配置、常驻 worktree、首次部署与 secret
+- [deployment.md](./deployment.md) —— Docker Compose 三容器、单 origin、常驻 worktree、首次部署与 secret
 - [operations.md](./operations.md) —— 上线后：观察清单、让 AI 查日志、修复还是回滚、三根恢复杠杆
 - [gotchas.md](./gotchas.md) —— 踩坑日志：上游文档和实际不一致的地方，升级依赖前必读
 - [ai-native-workflow.md](./ai-native-workflow.md) —— skill 流水线的完整说明与使用方式

@@ -31,43 +31,45 @@
 
 ## 后端分层
 
-- **routes（路由层）** —— 只管 HTTP：方法分派、状态码映射、OpenAPI 声明。
-  不碰数据库、不写业务规则、不手写校验（schema 已在 handler 之前挡掉非法输入）。
-  **它是唯一知道状态码的一层。**
+- **routes（路由层）** —— `routes/*.controller.ts`，只管 HTTP：方法分派、Guard 装配、
+  状态码/响应体映射、Swagger 声明。不碰数据库、不写业务规则、不手写校验
+  （Zod 管道已在 handler 之前挡掉非法输入）。**它是唯一知道状态码的一层。**
 
-- **services（服务层）** —— 业务规则。**禁止 import 任何 HTTP 类型**
-  （`Response` / 状态码 / Hono context）。失败以类型化结果返回
-  （`ServiceResult`），由路由决定映射成哪个状态码。
-  这条约束的实际收益：同一个 service 能被 queue consumer、cron、RPC 复用 ——
-  那些场景根本没有 Request 对象。
+- **services（服务层）** —— 业务规则。代码里没有单独的 `services/` 目录：服务类按领域
+  放在 `auth/`、`gateway/`、`governance/`，用 `@Injectable()` 注册。
+  **禁止 import 任何 HTTP 类型**（`Request` / `Response` / 状态码 / Nest HTTP 异常 /
+  Express 类型）。失败以类型化结果返回（`ServiceResult`），由 controller 决定映射成
+  哪个状态码或响应体。收益：同一个 service 能被 MCP 传输、定时任务或一次性脚本复用。
 
 - **repositories（仓储层）** —— **唯一访问数据库的地方**，查询走 Drizzle 而非
-  SQL 字符串。返回**领域对象**（`@app/shared` 的类型），不返回数据库行。
+  SQL 字符串。返回**领域对象**（`apps/api/src/domain.ts` 的类型），不返回数据库行。
   "没找到"用 `null` 表达，不是 404。
 
-- **schemas（契约层）** —— Zod schema，是 API 形状的**单一真源**：一份定义同时产出
-  运行时校验、TS 类型、OpenAPI spec、交互式文档。只描述数据，不碰 HTTP 和数据库。
+- **schemas（契约层）** —— Zod schema，是 API 形状的**单一真源**：一份定义经
+  `createZodDto` 同时产出运行时校验、TS 类型、Swagger DTO 元数据与交互式文档。
+  只描述数据，不碰 HTTP 和数据库。
 
-- **db/schema.ts（表定义）** —— Drizzle 表定义，是**表结构的单一真源**：
+- **db/schema.ts（表定义）** —— Drizzle 的 Postgres 表定义，是**表结构的单一真源**：
   `db:generate` 由它生成 migration，`$inferSelect` 由它推导行类型，
   所以两者不可能互相漂移。只描述表结构，不碰 HTTP 和业务规则。
 
 ## 其他术语
 
 - **协议包（`@app/shared`）** —— 跨端契约的单一真源。准入规则：**前后端都需要**才能进。
-  只有前端要的视图模型留在 `apps/web`；只有后端要的 D1 行类型留在 `apps/api`。
+  只有前端要的视图模型留在 `apps/web`；只有后端要的数据库行类型留在 `apps/api`。
   必须保持零运行时依赖 —— 一旦引入 React 或 node 内置模块，另一端就用不了。
 
 - **可执行契约** —— 后端没有 Storybook 那样的视觉画廊（接口不是视觉的），
-  它的对应物是可执行契约：`/openapi.json`（机器可读）+ `/docs`（Scalar 交互式控制台）。
-  两者都由做校验的那份 Zod schema 生成，所以**不会腐烂** —— 文档描述的行为
-  必然就是真实行为。
+  它的对应物是可执行契约：`/openapi.json`（机器可读）+ `/docs`（Swagger UI 交互式
+  控制台）。两者都由做校验的那份 Zod schema 派生，所以**不会腐烂** —— 文档描述的
+  行为必然就是真实行为。
 
 - **Story 交互测试** —— 写在 story 的 `play()` 函数里的用户行为测试，由 `addon-vitest`
   在真实浏览器中执行。Storybook MCP 的 `run-story-tests` 只是**触发器和结果读取器**，
   它本身不能点击或输入（详见 [ADR 0001](docs/adr/0001-storybook-mcp-in-preview.md)）。
 
-- **E2E** —— 起真实本地栈（wrangler + vite + 一次性 D1）后用真实浏览器驱动的测试。
+- **E2E** —— 起真实本地栈（一次性 Postgres + 编译后的 NestJS API + mock 上游 +
+  Vite preview）后用真实浏览器驱动的测试。
   它是**唯一**覆盖对接层的一层：其他每层都 stub 掉一边（story 用 mock props，
   API 测试没有浏览器），中间的接线只有 E2E 会跑到。分两半：
   - **e2e:bot（⑤a）** —— spec 里的 BOT-n 用例，agent 用 chrome-devtools 在 `pnpm e2e:boot`

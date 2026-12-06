@@ -53,7 +53,7 @@ apps/web/src/
 │       ├── AboutPage.tsx
 │       ├── index.tsx                   对接层（很薄）
 │       └── index.stories.tsx
-├── api/          client.ts（唯一 fetch）+ upstreams.ts（query hooks + 缓存键）
+├── api/          client.ts（唯一 fetch）+ <domain>.ts（query hooks + 缓存键）
 ├── routes/       __root.tsx · index.tsx · about.tsx（文件式路由）
 ├── mocks/        story 固定数据（时间戳写死，避免随时钟漂移）
 └── styles.css    Tailwind @theme 设计令牌
@@ -184,7 +184,7 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 职责四件事：读路由状态 → 调 query hooks → 映射成展示组件的 props → 传回调。
 **除了渲染一个展示组件，不写任何 JSX。** 出现条件渲染就说明逻辑放错层了，应该下移。
 
-它薄到不需要自己的单测：展示由 Storybook 覆盖，接口由真实 D1 覆盖，
+它薄到不需要自己的单测：展示由 Storybook 覆盖，接口由真实 Postgres 覆盖，
 **对接层本身由 E2E 覆盖** —— 这是 E2E 这一层存在的主要理由。
 
 ## 数据流的具体接线
@@ -192,10 +192,10 @@ curl -s https://ui.shadcn.com/r/styles/new-york-v4/<组件名>.json | jq .depend
 `api/client.ts` 是**唯一** `fetch` 的地方，把所有非 2xx 归一化成 `ApiRequestError`。
 没有这一层，每个调用点都得自己判断"这是 JSON 还是一张 HTML 错误页"。
 
-`api/upstreams.ts` 持有缓存键和失效策略。缓存键集中定义 —— 散落的字符串字面量会让失效
-**静默失效**。所有 mutation 通过一个 `useInvalidateGatewayData()` 同时失效
-`upstreams` 和 `activity` 两个前缀：一次改动既改列表也追加审计日志，漏掉后者，
-审计日志就会静默落后于列表。
+每个域一个 `api/<domain>.ts`（`upstreams` / `tools` / `audit` / `permissions`…），
+缓存键与失效策略跟 query hooks 放在一起。缓存键集中定义 —— 散落的字符串字面量会让失效
+**静默失效**。mutation 的 `onSuccess` 只失效它真正影响的那些前缀：例如工具覆写会同时
+失效 `tools`、`health`、`permissions`、`changes`；漏掉一个，那一屏就会静默落后。
 
 组件永远不 import `api/`。这条边界靠目录约定守，不靠人记。
 
