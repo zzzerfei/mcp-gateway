@@ -80,7 +80,7 @@ docs/                     ADR / spec / course
 4. **前端保留最值钱的部分**：React/TanStack/Storybook/设计令牌/Playwright/AI Native 流程。
 
 ### 负面
-1. **后端文档要重写**：`project-guide` 的 backend-architecture/testing/deployment/gotchas 与 `backend-slice` 原本是 Workers/Hono/Drizzle/D1 版。deployment/operations 已随 B5c 改写为 Docker Compose + Postgres 版；backend-architecture、gotchas、SKILL 与 `backend-slice` 仍待改写。
+1. **后端文档要重写**：`project-guide` 的 backend-architecture/testing/deployment/gotchas 与 `backend-slice` 原本是 Workers/Hono/Drizzle/D1 版。deployment/operations 已随 B5c 改写；architecture/backend-architecture/gotchas/SKILL/backend-slice 已随 2026-12-06 文档回写改为 NestJS + Postgres。`tdd`、`ai-native-workflow` 与 `.claude/agents/Engineer.md` 的 D1/wrangler 残留仍待回写。
 2. **前端 10 页 + 登录从零写**：参照物是 Vue，只能参照功能不能搬代码。
 3. **进程内状态无法多实例**：`GovernanceState` 接口是唯一扩展接缝，必须守住；多实例需换 Redis。
 4. **Swagger 与 Zod 漂移风险**：文档即契约要靠契约测试守住，不是自动保证。
@@ -97,7 +97,7 @@ docs/                     ADR / spec / course
 3. **MCP 通道**：用 NestJS 原生 `@Req()/@Res()` 拿 Express req/res，手写 JSON-RPC + `Mcp-Session-Id` + SSE；不要用 Nest 默认 body parser 破坏原始流。
 4. **数据**：`db/schema.ts` 是表结构唯一真源；`db:generate` 生成 migration、`db:migrate` 应用；时间统一 epoch ms。
 5. **状态**：会话/令牌桶/熔断/并发槽收进 `GovernanceState` 接口，一期 Map 实现，后续可换 Redis。
-6. **文档**：spec/course/ADR 先更新；`project-guide` 的 NestJS 改写单独列计划。
+6. **文档**：spec/course/ADR 已更新；project-guide/backend-slice 的 NestJS 改写已完成（2026-12-06）；tdd/workflow/Engineer agent 残留另列计划。
 
 ## 6. 复审条件
 
