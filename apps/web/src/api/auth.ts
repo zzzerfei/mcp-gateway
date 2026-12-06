@@ -8,6 +8,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { api } from "./client.ts";
 import type {
   ChangePasswordResponse,
+  DemoAccountDto,
   LoginResponse,
   LogoutResponse,
   SendCodeResult,
@@ -17,7 +18,26 @@ import type {
 export const authKeys = {
   all: ["auth"] as const,
   session: () => [...authKeys.all, "session"] as const,
+  demo: () => [...authKeys.all, "demo"] as const,
 };
+
+/**
+ * Public and cheap: the login page asks whether this build ships a demo
+ * account. `DEMO_MODE=false` answers `{ enabled: false }` and the card stays
+ * out of the DOM entirely.
+ */
+export function demoAccountQueryOptions() {
+  return queryOptions({
+    queryKey: authKeys.demo(),
+    queryFn: ({ signal }) => api.get<DemoAccountDto>("/auth/demo", { signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+}
+
+export function useDemoAccount() {
+  return useQuery(demoAccountQueryOptions());
+}
 
 export function sessionQueryOptions() {
   return queryOptions({

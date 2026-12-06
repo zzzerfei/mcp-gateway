@@ -48,6 +48,8 @@ export interface ToolCatalogProps {
   loading: boolean;
   error: string | null;
   impactError?: string | null;
+  /** `tools:write`; viewer loses override/disable/restore affordances. */
+  canWrite: boolean;
   onRetry: () => void;
   onOpenPermissions: () => void;
   onEditDescription: (tool: ToolCatalogItem, description: string) => Promise<string | null>;
@@ -85,6 +87,7 @@ export function ToolCatalog({
   loading,
   error,
   impactError,
+  canWrite,
   onRetry,
   onOpenPermissions,
   onEditDescription,
@@ -177,6 +180,7 @@ export function ToolCatalog({
   }));
 
   const renderActions = (tool: ToolTableItem) => {
+    if (!canWrite) return null;
     const item = tool as ToolCatalogItem;
     return (
       <>
@@ -228,18 +232,20 @@ export function ToolCatalog({
             >
               刷新
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<FiRotateCcw aria-hidden />}
-              onClick={() => {
-                setFormError(null);
-                setRestoreName("");
-                setRestoreOpen(true);
-              }}
-            >
-              恢复工具
-            </Button>
+            {canWrite ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<FiRotateCcw aria-hidden />}
+                onClick={() => {
+                  setFormError(null);
+                  setRestoreName("");
+                  setRestoreOpen(true);
+                }}
+              >
+                恢复工具
+              </Button>
+            ) : null}
           </span>
         }
       >
@@ -285,7 +291,7 @@ export function ToolCatalog({
           const item = tool as ToolCatalogItem;
           return <ImpactPopover data={popoverData(item)} onOpenPermissions={onOpenPermissions} />;
         }}
-        renderActions={renderActions}
+        renderActions={canWrite ? renderActions : undefined}
       />
 
       <FormModal

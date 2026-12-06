@@ -57,13 +57,14 @@ export interface ChangesLedgerProps {
   page: ChangePageDto | undefined;
   loading: boolean;
   error: string | null;
-  onRollback: (record: ChangeRecord) => void;
+  /** Owner-only `rbac:write`; omitted removes the rollback entry points. */
+  onRollback?: (record: ChangeRecord) => void;
   /** Mouse shortcut: a click anywhere on a row opens its detail. */
   onRowDetail: (record: ChangeRecord) => void;
   detail: ChangeDto | null;
   detailOpen: boolean;
   onDetailOpenChange: (open: boolean) => void;
-  onDetailRollback: (change: ChangeDto) => void;
+  onDetailRollback?: (change: ChangeDto) => void;
   rollbackOpen: boolean;
   onRollbackOpenChange: (open: boolean) => void;
   rollbackTarget: ChangeDto | null;
@@ -283,7 +284,7 @@ export function ChangesLedger({
         listLabel="变更信息"
         size="lg"
         footer={
-          detail && isRollbackable(detail) ? (
+          detail && isRollbackable(detail) && onDetailRollback ? (
             <Button
               variant="secondary"
               size="sm"

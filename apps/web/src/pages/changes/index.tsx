@@ -9,9 +9,10 @@ import type { ChangeFilterState } from "./change-ledger/map.ts";
 export interface ChangesPageProps {
   search: ChangeFilterState;
   onSearchChange: (next: ChangeFilterState) => void;
+  canRollback: boolean;
 }
 
-export function ChangesPage({ search, onSearchChange }: ChangesPageProps) {
+export function ChangesPage({ search, onSearchChange, canRollback }: ChangesPageProps) {
   return (
     <div className="flex flex-col gap-lg">
       <PageHeader
@@ -19,7 +20,7 @@ export function ChangesPage({ search, onSearchChange }: ChangesPageProps) {
         breadcrumb="AUDIT / CHANGES"
         description="所有治理面写操作留痕：上游 / 规则 / Key / 描述 / 设置；before/after 快照可追溯，角色规则可一键回滚。"
       />
-      <ChangesConnector search={search} onSearchChange={onSearchChange} />
+      <ChangesConnector search={search} onSearchChange={onSearchChange} canRollback={canRollback} />
     </div>
   );
 }

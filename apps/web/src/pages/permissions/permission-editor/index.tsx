@@ -9,15 +9,17 @@
 // function as list/call. Apply uses PUT /roles/:name/rules; the save response
 // does not carry the change id, so rollback looks the id up in the change log.
 
+import { can } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRecentAudit } from "../../../api/audit.ts";
 import { changesQueryOptions } from "../../../api/changes.ts";
-import { ApiRequestError } from "../../../api/client.ts";
 import { useKeys } from "../../../api/keys.ts";
 import {
   useAllRoleRules,
+  useCreateRole,
+  useDeleteRole,
   usePreviewRules,
   useRoleRules,
   useRoles,
@@ -25,12 +27,21 @@ import {
   useSaveRules,
 } from "../../../api/permissions.ts";
 import { useSetSetting, useSettings } from "../../../api/settings.ts";
-import type { ApiKeyDto, PermissionPreviewDto } from "../../../api/types.ts";
+import type { ApiKeyDto, ControlRole } from "../../../api/types.ts";
 import type { RoleListRole } from "../../../components/business/RoleList/RoleList.tsx";
 import { ImpactPreviewDrawer } from "../../../components/business/ImpactPreviewDrawer/ImpactPreviewDrawer.tsx";
 import type { ImpactPreviewData } from "../../../components/business/ImpactPreviewDrawer/ImpactPreviewDrawer.tsx";
 import { Toast } from "../../../components/composites/Toast/Toast.tsx";
 import { useToasts } from "../../../components/composites/Toast/useToasts.ts";
+import { errorText, roleCreateError, roleDeleteError } from "./errors.ts";
+import {
+  CLOSED_PREVIEW,
+  EMPTY_IMPACT,
+  formatTime,
+  WEEK_MS,
+  type PreviewState,
+} from "./preview-state.ts";
+import { CreateRoleDialog, DeleteRoleDialog } from "./RoleDialogs.tsx";
 import {
   draftFromRules,
   isDirty,
@@ -46,49 +57,6 @@ import {
   type PermissionEditorProps,
   type RbacMode,
 } from "./PermissionEditor.tsx";
-
-const EMPTY_IMPACT: ImpactPreviewData = {
-  beforeVisible: 0,
-  afterVisible: 0,
-  affectedKeyCount: 0,
-  callsLast7d: 0,
-  blocked: 0,
-  newlyAllowed: 0,
-  gained: [],
-  lost: [],
-  affectedKeys: [],
-};
-
-const WEEK_MS = 7 * 86_400_000;
-
-interface PreviewState {
-  open: boolean;
-  loading: boolean;
-  error: string | null;
-  data: PermissionPreviewDto | null;
-  variant: "dry-run" | "applied";
-  appliedAt?: string;
-  applying: boolean;
-}
-
-const CLOSED_PREVIEW: PreviewState = {
-  open: false,
-  loading: false,
-  error: null,
-  data: null,
-  variant: "dry-run",
-  applying: false,
-};
-
-function errorText(error: unknown): string {
-  return error instanceof ApiRequestError || error instanceof Error
-    ? error.message
-    : "请求失败，请稍后重试";
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("zh-CN", { hour12: false });
-}
 
 function affectedKeysFor(
   keys: readonly ApiKeyDto[],
@@ -109,10 +77,20 @@ function affectedKeysFor(
   return shown;
 }
 
-export function PermissionEditorConnector() {
+export interface PermissionEditorConnectorProps {
+  role: ControlRole;
+}
+
+export function PermissionEditorConnector({ role }: PermissionEditorConnectorProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toasts = useToasts();
+
+  // owner: everything; admin: read + preview; viewer: read only.
+  const canWrite = can(role, "rbac:write");
+  const canPreview = can(role, "rbac:read") && role !== "viewer";
+  const canWriteRoles = can(role, "roles:write");
+  const canWriteSettings = can(role, "settings:write");
 
   const roles = useRoles();
   const allRules = useAllRoleRules();
@@ -120,11 +98,23 @@ export function PermissionEditorConnector() {
   const settings = useSettings();
   const audit = useRecentAudit(500);
   const setSetting = useSetSetting();
+  const createRole = useCreateRole();
+  const deleteRole = useDeleteRole();
 
   const [activeRole, setActiveRole] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, RuleDraft[]>>({});
   const [preview, setPreview] = useState<PreviewState>(CLOSED_PREVIEW);
   const [appliedChangeId, setAppliedChangeId] = useState<number | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [roleName, setRoleName] = useState("");
+  const [roleDescription, setRoleDescription] = useState("");
+  const [createSaving, setCreateSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const idRef = useRef(0);
   const nextId = useCallback(() => `rule-${idRef.current++}`, []);
@@ -210,6 +200,7 @@ export function PermissionEditorConnector() {
     : EMPTY_IMPACT;
 
   const addRule = (effect: RuleEffect, pattern: string, memo: string): string | null => {
+    if (!canWrite) return "无权限修改规则";
     if (!activeRole) return "请先选择角色";
     setDrafts((current) => {
       const roleDraft = current[activeRole] ?? [];
@@ -225,7 +216,7 @@ export function PermissionEditorConnector() {
   };
 
   const removeRule = (id: string) => {
-    if (!activeRole) return;
+    if (!canWrite || !activeRole) return;
     setDrafts((current) => ({
       ...current,
       [activeRole]: (current[activeRole] ?? []).filter((rule) => rule.id !== id),
@@ -233,7 +224,7 @@ export function PermissionEditorConnector() {
   };
 
   const openPreview = async () => {
-    if (!activeRole) return;
+    if (!activeRole || !canPreview) return;
     setPreview((current) => ({
       ...current,
       open: true,
@@ -255,7 +246,7 @@ export function PermissionEditorConnector() {
   };
 
   const applyRules = async () => {
-    if (!activeRole) return;
+    if (!activeRole || !canWrite) return;
     setPreview((current) => ({ ...current, applying: true, error: null }));
     try {
       const response = await saveRules.mutateAsync({
@@ -291,6 +282,10 @@ export function PermissionEditorConnector() {
   };
 
   const rollback = async () => {
+    if (!canWrite) {
+      toasts.show("error", "无权限回滚（403）");
+      return;
+    }
     if (!activeRole || appliedChangeId === null) {
       toasts.show("error", "未找到可回滚的变更记录");
       return;
@@ -323,6 +318,7 @@ export function PermissionEditorConnector() {
   };
 
   const changeMode = async (next: RbacMode) => {
+    if (!canWriteSettings) return;
     try {
       const response = await setSetting.mutateAsync({ key: "rbac.mode", value: next });
       if (response.ok) {
@@ -332,6 +328,67 @@ export function PermissionEditorConnector() {
       }
     } catch (error) {
       toasts.show("error", errorText(error));
+    }
+  };
+
+  const openCreateRole = () => {
+    if (!canWriteRoles) return;
+    setRoleName("");
+    setRoleDescription("");
+    setCreateError(null);
+    setCreateOpen(true);
+  };
+
+  const submitCreateRole = async () => {
+    if (!canWriteRoles) return;
+    const name = roleName.trim();
+    if (!name) {
+      setCreateError("请输入角色名");
+      return;
+    }
+    setCreateSaving(true);
+    setCreateError(null);
+    try {
+      const created = await createRole.mutateAsync({
+        name,
+        description: roleDescription.trim() || undefined,
+      });
+      setCreateOpen(false);
+      setActiveRole(created.name);
+      toasts.show("success", `角色 ${created.name} 已创建`);
+    } catch (error) {
+      setCreateError(roleCreateError(error));
+    } finally {
+      setCreateSaving(false);
+    }
+  };
+
+  const openDeleteRole = (roleNameToDelete: string) => {
+    if (!canWriteRoles) return;
+    setDeleteError(null);
+    setDeleteTarget(roleNameToDelete);
+  };
+
+  const confirmDeleteRole = async () => {
+    if (!canWriteRoles || !deleteTarget) return;
+    setDeleteSaving(true);
+    setDeleteError(null);
+    try {
+      await deleteRole.mutateAsync(deleteTarget);
+      toasts.show("success", `角色 ${deleteTarget} 已删除`);
+      if (activeRole === deleteTarget) {
+        setActiveRole(null);
+        setDrafts((current) => {
+          const next = { ...current };
+          delete next[deleteTarget];
+          return next;
+        });
+      }
+      setDeleteTarget(null);
+    } catch (error) {
+      setDeleteError(roleDeleteError(error));
+    } finally {
+      setDeleteSaving(false);
     }
   };
 
@@ -367,6 +424,11 @@ export function PermissionEditorConnector() {
     mode,
     modeSaving: setSetting.isPending,
     onModeChange: (next) => void changeMode(next),
+    canWrite,
+    canPreview,
+    canWriteSettings,
+    onCreateRole: canWriteRoles ? openCreateRole : undefined,
+    onDeleteRole: canWriteRoles ? openDeleteRole : undefined,
     onAddRule: addRule,
     onRemoveRule: removeRule,
     onPreview: () => void openPreview(),
@@ -390,7 +452,34 @@ export function PermissionEditorConnector() {
         onApply={() => void applyRules()}
         onRollback={() => void rollback()}
         onOpenChanges={() => void navigate({ to: "/changes" })}
+        canApply={canWrite}
       />
+
+      {canWriteRoles ? (
+        <>
+          <CreateRoleDialog
+            open={createOpen}
+            onOpenChange={setCreateOpen}
+            name={roleName}
+            onNameChange={setRoleName}
+            description={roleDescription}
+            onDescriptionChange={setRoleDescription}
+            saving={createSaving}
+            error={createError}
+            onSubmit={() => void submitCreateRole()}
+          />
+          <DeleteRoleDialog
+            target={deleteTarget}
+            onOpenChange={(open) => {
+              if (!open) setDeleteTarget(null);
+            }}
+            saving={deleteSaving}
+            error={deleteError}
+            onConfirm={() => void confirmDeleteRole()}
+          />
+        </>
+      ) : null}
+
       <Toast messages={toasts.messages} onDismiss={toasts.dismiss} />
     </>
   );

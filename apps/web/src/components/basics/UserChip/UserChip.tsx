@@ -5,6 +5,7 @@
 // on narrow screens but keeps the full identity in its accessible name.
 
 import type { AdminRole } from "@app/shared";
+import type { ReactNode } from "react";
 import { cn } from "../../../lib/cn.ts";
 
 export type { AdminRole };
@@ -20,10 +21,16 @@ export interface UserChipProps {
   email: string;
   role: AdminRole;
   variant?: UserChipVariant;
+  /**
+   * Optional badge slot. AppLayout passes the business RoleBadge so the topbar
+   * capsule, the sidebar capsule and the user list share one visual language;
+   * Basics must not import business/ directly, so the node arrives as a prop.
+   */
+  roleBadge?: ReactNode;
   className?: string;
 }
 
-export function UserChip({ email, role, variant = "full", className }: UserChipProps) {
+export function UserChip({ email, role, variant = "full", roleBadge, className }: UserChipProps) {
   const roleLabel = ROLE_LABEL[role];
   const initial = email.trim().charAt(0).toUpperCase() || "?";
 
@@ -54,12 +61,17 @@ export function UserChip({ email, role, variant = "full", className }: UserChipP
         {initial}
       </span>
       {/* Every level needs min-w-0, otherwise a long email widens the layout
-          instead of truncating (see gotchas.md, truncate in flex children). */}
-      <span className="flex min-w-0 flex-col">
+          instead of truncating (see gotchas.md, truncate in flex children). The
+          hifi puts the role capsule beside the email rather than under it. */}
+      <span className="flex min-w-0 items-center gap-2">
         <span className="text-neutral-text-primary truncate text-sm" title={email}>
           {email}
         </span>
-        <span className="text-neutral-text-secondary font-sans text-xs">{roleLabel}</span>
+        {roleBadge ?? (
+          <span className="text-neutral-text-secondary font-sans text-xs whitespace-nowrap">
+            {roleLabel}
+          </span>
+        )}
       </span>
     </span>
   );

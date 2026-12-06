@@ -45,8 +45,11 @@ export const Open: Story = {
     const dialog = await screen.findByRole("dialog");
     await expect(dialog).toHaveAccessibleName("新建上游");
     await expect(dialog).toHaveAccessibleDescription("填写连接信息后保存，可稍后编辑。");
-    // FormField's required marker is part of the accessible name.
-    await expect(within(dialog).getByRole("textbox", { name: /名称/ })).toBeVisible();
+    // FormField's required marker is part of the accessible name. The dialog
+    // mounts on the story args after the first frame, so wait for the open
+    // transition to settle instead of racing its first paint.
+    const input = within(dialog).getByRole("textbox", { name: /名称/ });
+    await waitFor(() => expect(input).toBeVisible());
   },
 };
 

@@ -1,3 +1,4 @@
+import { can, isAdminRole } from "@app/shared";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ChangesPage } from "../../pages/changes/index.tsx";
 import {
@@ -58,6 +59,8 @@ export const Route = createFileRoute("/_authenticated/changes")({
 function ChangesRoute() {
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const { session } = Route.useRouteContext();
+  const role = isAdminRole(session.adminRole) ? session.adminRole : "viewer";
 
   const filter: ChangeFilterState = {
     actor: search.actor ?? DEFAULT_CHANGE_FILTER.actor,
@@ -81,5 +84,7 @@ function ChangesRoute() {
     });
   };
 
-  return <ChangesPage search={filter} onSearchChange={apply} />;
+  return (
+    <ChangesPage search={filter} onSearchChange={apply} canRollback={can(role, "rbac:write")} />
+  );
 }

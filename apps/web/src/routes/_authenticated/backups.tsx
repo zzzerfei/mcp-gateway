@@ -18,9 +18,11 @@ export const Route = createFileRoute("/_authenticated/backups")({
 function BackupsRoute() {
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const { session } = Route.useRouteContext();
 
   return (
     <BackupsPage
+      session={session}
       page={search.page ?? 1}
       onPageChange={(page) =>
         void navigate({

@@ -1,21 +1,29 @@
-// More page connector: routing + theme state, no data fetching.
+// More page connector: routing + role filtering, no data fetching.
 
+import { isAdminRole } from "@app/shared";
 import { useNavigate } from "@tanstack/react-router";
+import type { SessionUser } from "../../api/types.ts";
 import { useTheme } from "../../components/basics/ThemeSwitch/theme.ts";
-import { GATEWAY_NAV_ITEMS, type GatewayPath } from "../../config/navigation.tsx";
+import { type GatewayNavItem, navZonesForRole } from "../../config/navigation.tsx";
 import { MorePage } from "./MorePage.tsx";
 
-const MOBILE_TAB_IDS = new Set(["dashboard", "tools", "permissions"]);
+export interface MorePageConnectorProps {
+  session: SessionUser;
+}
 
-export function MorePageConnector() {
+export function MorePageConnector({ session }: MorePageConnectorProps) {
   const navigate = useNavigate();
   const { choice, setChoice } = useTheme();
-  const items = GATEWAY_NAV_ITEMS.filter((item) => !MOBILE_TAB_IDS.has(item.id));
+  const role = isAdminRole(session.adminRole) ? session.adminRole : "viewer";
+
+  // The two zones are shown in full, matching wireframe S6: the mobile rail is
+  // the same information architecture, not a reduced copy of it.
+  const zones = navZonesForRole(role);
 
   return (
     <MorePage
-      items={items}
-      onNavigate={(path: GatewayPath) => void navigate({ href: path })}
+      zones={zones}
+      onNavigate={(path: GatewayNavItem["path"]) => void navigate({ href: path })}
       themeChoice={choice}
       onThemeChange={setChoice}
     />

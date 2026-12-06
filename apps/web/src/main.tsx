@@ -3,7 +3,8 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiRequestError, setUnauthorizedHandler } from "./api/client.ts";
+import { authKeys } from "./api/auth.ts";
+import { ApiRequestError, setForbiddenHandler, setUnauthorizedHandler } from "./api/client.ts";
 import { routeTree } from "./routeTree.gen.ts";
 import "./styles.css";
 
@@ -44,6 +45,13 @@ setUnauthorizedHandler(() => {
     search: { redirect: href },
     replace: true,
   });
+});
+
+// A 403 is how the server says the role changed under the current screen. The
+// shell reads this cache entry, so invalidating it swaps every role-gated
+// control on the next render instead of waiting for a full reload.
+setForbiddenHandler(() => {
+  void queryClient.invalidateQueries({ queryKey: authKeys.session() });
 });
 
 declare module "@tanstack/react-router" {

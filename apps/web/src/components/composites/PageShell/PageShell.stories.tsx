@@ -7,20 +7,28 @@ import {
   GATEWAY_BRAND,
   GATEWAY_MOBILE_ITEMS,
   GATEWAY_NAV_ITEMS,
+  GATEWAY_NAV_ZONES,
   GATEWAY_USER,
+  GATEWAY_VIEWER_NAV_ITEMS,
+  GATEWAY_VIEWER_NAV_ZONES,
+  GATEWAY_VIEWER_USER,
 } from "../../../mocks/navigation.tsx";
+import { RoleBadge } from "../../business/RoleBadge/RoleBadge.tsx";
 import type { UserChipProps } from "../../basics/UserChip/UserChip.tsx";
 import { PageHeader } from "../PageHeader/PageHeader.tsx";
-import type { NavItem, SideNavBrand } from "../SideNav/SideNav.tsx";
+import type { NavItem, NavZone, SideNavBrand } from "../SideNav/SideNav.tsx";
 import { PageShell, type PageShellVariant } from "./PageShell.tsx";
 
 interface ShellDemoProps {
   variant?: PageShellVariant;
   title: string;
   brand: SideNavBrand;
-  navItems: NavItem[];
+  navItems?: NavItem[];
+  navZones?: NavZone[];
   mobileNavItems?: NavItem[];
   user?: UserChipProps;
+  roleBadge?: ReactNode;
+  readOnly?: boolean;
   health?: ReactNode;
   actions?: ReactNode;
   onRefresh?: () => void;
@@ -87,8 +95,10 @@ const meta = {
     title: "权限矩阵",
     brand: GATEWAY_BRAND,
     navItems: GATEWAY_NAV_ITEMS,
+    navZones: GATEWAY_NAV_ZONES,
     mobileNavItems: GATEWAY_MOBILE_ITEMS,
     user: GATEWAY_USER,
+    roleBadge: <RoleBadge roleName="admin" />,
     health: <HealthPreview />,
     onRefresh: fn(),
     onLogout: fn(),
@@ -110,20 +120,47 @@ export const DesktopLight: Story = {
     const nav = canvas.getByRole("navigation", { name: "主导航" });
     const aside = canvasElement.querySelector("aside") as HTMLElement;
 
-    // AC-UI-1: 248px rail, ten Chinese destinations, title + health + user +
-    // logout. The topbar title and the page h1 coexist by design.
+    // AC-UI-1: 248px rail, two zones and eleven Chinese destinations, title +
+    // health + user + logout. The topbar title and the page h1 coexist.
     await expect(getComputedStyle(aside).width).toBe("248px");
-    await expect(within(nav).getAllByRole("button")).toHaveLength(10);
+    await expect(within(nav).getAllByRole("button")).toHaveLength(11);
+    await expect(within(nav).getByText("运行")).toBeVisible();
+    await expect(within(nav).getByText("治理")).toBeVisible();
+    // Admin's governance zone is read-only and says so in words.
+    await expect(within(nav).getByText("只读")).toBeVisible();
     await expect(canvas.getByRole("heading", { level: 1, name: "权限矩阵" })).toBeVisible();
     await expect(canvas.getByText("运行中 · 128 工具")).toBeVisible();
     await expect(canvas.getByText("admin@example.com")).toBeVisible();
-    await expect(canvas.getByText("管理员")).toBeVisible();
+    // The sidebar role capsule and the topbar UserChip both name the role.
+    await expect(canvas.getAllByText("管理员").length).toBeGreaterThan(0);
 
     await userEvent.click(canvas.getByRole("button", { name: "刷新数据" }));
     await expect(args.onRefresh).toHaveBeenCalledTimes(1);
 
     await userEvent.click(canvas.getByRole("button", { name: "退出登录" }));
     await expect(args.onLogout).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const ViewerReadOnly: Story = {
+  args: {
+    variant: "desktop",
+    navItems: GATEWAY_VIEWER_NAV_ITEMS,
+    navZones: GATEWAY_VIEWER_NAV_ZONES,
+    user: GATEWAY_VIEWER_USER,
+    roleBadge: <RoleBadge roleName="viewer" />,
+    readOnly: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nav = canvas.getByRole("navigation", { name: "主导航" });
+
+    // Viewer: no Users entry, both zones read-only, persistent mode strip.
+    await expect(within(nav).getAllByRole("button")).toHaveLength(10);
+    await expect(within(nav).queryByRole("button", { name: "用户" })).not.toBeInTheDocument();
+    await expect(within(nav).getAllByText("只读")).toHaveLength(2);
+    await expect(canvas.getByText(/只读模式 · 当前账号可以浏览全部数据/)).toBeVisible();
+    await expect(canvas.getByText("viewer@example.com")).toBeVisible();
   },
 };
 

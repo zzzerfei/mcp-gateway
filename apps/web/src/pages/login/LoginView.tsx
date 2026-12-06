@@ -14,6 +14,7 @@ import { Button } from "../../components/basics/Button/Button.tsx";
 import { FormField } from "../../components/basics/FormField/FormField.tsx";
 import { SegmentedControl } from "../../components/basics/SegmentedControl/SegmentedControl.tsx";
 import { TextInput } from "../../components/basics/TextInput/TextInput.tsx";
+import { DemoAccountCard } from "../../components/business/DemoAccountCard/DemoAccountCard.tsx";
 import { ErrorBanner } from "../../components/composites/ErrorBanner/ErrorBanner.tsx";
 import { GATEWAY_BRAND } from "../../config/navigation.tsx";
 
@@ -52,6 +53,10 @@ export interface LoginViewProps {
   confirmPassword: string;
   onConfirmPasswordChange: (value: string) => void;
 
+  /** Present only when DEMO_MODE=true; absent means no card at all. */
+  demo?: { email: string; password: string } | null;
+  onFillDemo?: () => void;
+
   submitting?: boolean;
   error?: string | null;
   fieldErrors?: LoginFieldErrors;
@@ -89,6 +94,8 @@ export function LoginView({
   onNewPasswordChange,
   confirmPassword,
   onConfirmPasswordChange,
+  demo,
+  onFillDemo,
   submitting = false,
   error,
   fieldErrors = {},
@@ -96,6 +103,7 @@ export function LoginView({
 }: LoginViewProps) {
   const forceChange = stage === "force-change";
   const sendCodeDisabled = sendingCode || codeCooldownSeconds > 0;
+  const showDemo = !forceChange && Boolean(demo);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -103,9 +111,9 @@ export function LoginView({
   };
 
   return (
-    <div className="bg-neutral-bg-layout flex min-h-dvh items-center justify-center px-md py-xl">
-      <main className="w-full max-w-[26rem]">
-        <div className="border-neutral-border bg-neutral-bg-container flex flex-col gap-lg rounded-md border p-lg sm:p-xl">
+    <div className="bg-neutral-bg-layout flex min-h-dvh items-start justify-center px-md py-xl sm:items-center">
+      <main className="grid w-full max-w-[54rem] gap-md lg:grid-cols-[minmax(0,26rem)_minmax(0,20rem)] lg:justify-center">
+        <div className="border-neutral-border bg-neutral-bg-container flex w-full flex-col gap-lg rounded-md border p-lg sm:p-xl">
           <header className="flex flex-col items-center gap-sm text-center">
             <BrandMark />
             <h1 className="text-neutral-text-primary font-sans text-[22px] leading-[30px] font-medium">
@@ -249,7 +257,16 @@ export function LoginView({
           </form>
         </div>
 
-        <p className="text-neutral-text-secondary mt-lg text-center font-sans text-xs">
+        {showDemo && demo && onFillDemo ? (
+          <DemoAccountCard
+            email={demo.email}
+            password={demo.password}
+            onFill={onFillDemo}
+            className="w-full self-start lg:mt-0"
+          />
+        ) : null}
+
+        <p className="text-neutral-text-secondary mt-lg text-center font-sans text-xs lg:col-span-2">
           仅授权用户可访问 · v2.0
         </p>
       </main>

@@ -34,6 +34,8 @@ export interface BackupsBoardProps {
   loading: boolean;
   error: string | null;
   creating: boolean;
+  /** `backups:write`; false hides every manual-backup affordance. */
+  canWrite: boolean;
   onRetry: () => void;
   onPageChange: (page: number) => void;
   onCreate: () => void;
@@ -87,6 +89,7 @@ export function BackupsBoard({
   loading,
   error,
   creating,
+  canWrite,
   onRetry,
   onPageChange,
   onCreate,
@@ -122,14 +125,16 @@ export function BackupsBoard({
         summary={data ? backupsSummaryText(data) : undefined}
         actions={
           <span className="flex items-center gap-sm">
-            <Button
-              size="sm"
-              icon={<FiHardDrive aria-hidden />}
-              loading={creating}
-              onClick={onCreate}
-            >
-              立即备份
-            </Button>
+            {canWrite ? (
+              <Button
+                size="sm"
+                icon={<FiHardDrive aria-hidden />}
+                loading={creating}
+                onClick={onCreate}
+              >
+                立即备份
+              </Button>
+            ) : null}
             <IconButton
               label="刷新备份历史"
               icon={<FiRefreshCw aria-hidden />}
@@ -163,8 +168,10 @@ export function BackupsBoard({
         )}
         empty={{
           title: "暂无备份记录",
-          description: "自动备份 cron 不在本期范围；点击「立即备份」生成一份手动备份。",
-          action: { label: "立即备份", onClick: onCreate },
+          description: canWrite
+            ? "自动备份 cron 不在本期范围；点击「立即备份」生成一份手动备份。"
+            : "自动备份 cron 不在本期范围；只有所有者可以触发手动备份。",
+          action: canWrite ? { label: "立即备份", onClick: onCreate } : undefined,
         }}
         skeletonRows={5}
       />

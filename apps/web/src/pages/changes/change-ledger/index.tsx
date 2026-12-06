@@ -36,6 +36,8 @@ import {
 export interface ChangesConnectorProps {
   search: ChangeFilterState;
   onSearchChange: (next: ChangeFilterState) => void;
+  /** `rbac:write`; admin and viewer can read the ledger but not roll back. */
+  canRollback: boolean;
 }
 
 function errorText(error: unknown): string {
@@ -44,7 +46,7 @@ function errorText(error: unknown): string {
     : "请求失败，请稍后重试";
 }
 
-export function ChangesConnector({ search, onSearchChange }: ChangesConnectorProps) {
+export function ChangesConnector({ search, onSearchChange, canRollback }: ChangesConnectorProps) {
   const toasts = useToasts();
 
   // Freeze the lower bound per range so paging and refetching do not silently
@@ -89,7 +91,7 @@ export function ChangesConnector({ search, onSearchChange }: ChangesConnectorPro
   };
 
   const openRollback = async (change: ChangeDto) => {
-    if (!isRollbackable(change)) return;
+    if (!canRollback || !isRollbackable(change)) return;
     setDetailOpen(false);
     setRollbackTarget(change);
     setRollbackPreview(null);
@@ -109,7 +111,7 @@ export function ChangesConnector({ search, onSearchChange }: ChangesConnectorPro
   };
 
   const confirmRollback = async () => {
-    if (!rollbackTarget) return;
+    if (!canRollback || !rollbackTarget) return;
     setRollbackSubmitting(true);
     setRollbackError(null);
     try {
@@ -149,15 +151,19 @@ export function ChangesConnector({ search, onSearchChange }: ChangesConnectorPro
         page={changes.data}
         loading={changes.isPending}
         error={changes.error ? errorText(changes.error) : null}
-        onRollback={(record) => {
-          const change = findChange(record);
-          if (change) void openRollback(change);
-        }}
+        onRollback={
+          canRollback
+            ? (record) => {
+                const change = findChange(record);
+                if (change) void openRollback(change);
+              }
+            : undefined
+        }
         onRowDetail={openDetail}
         detail={detail}
         detailOpen={detailOpen}
         onDetailOpenChange={setDetailOpen}
-        onDetailRollback={(change) => void openRollback(change)}
+        onDetailRollback={canRollback ? (change) => void openRollback(change) : undefined}
         rollbackOpen={rollbackTarget !== null}
         onRollbackOpenChange={handleRollbackOpenChange}
         rollbackTarget={rollbackTarget}

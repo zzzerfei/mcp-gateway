@@ -5,13 +5,24 @@
 // @app/shared — the admission rule for the shared package is "both tiers need
 // it". The API contract itself is pinned by the backend's route/OpenAPI tests.
 
-/** GET /api/auth/me — the access-token payload. */
+/** Control-plane role; mirrors `AdminRole` in @app/shared. */
+export type ControlRole = "owner" | "admin" | "viewer";
+
+/** human accounts log in; service accounts only own API keys. */
+export type UserKind = "human" | "service";
+
+export type UserStatus = "active" | "disabled";
+
+/** GET /api/auth/me — the access-token payload (role is re-read per request). */
 export interface SessionUser {
   sub: number;
   email: string;
   adminRole: string;
   toolRole: string;
   mustChangePassword: boolean;
+  /** human/service; `/me` names this field accountKind. */
+  accountKind?: UserKind;
+  isDemo?: boolean;
   kind?: "access" | "refresh";
 }
 
@@ -21,6 +32,28 @@ export interface LoginResponse {
   adminRole: string;
   toolRole: string;
   mustChangePassword: boolean;
+  kind?: UserKind;
+  isDemo?: boolean;
+}
+
+/** GET /api/auth/demo — public; credentials only exist when DEMO_MODE=true. */
+export interface DemoAccountDto {
+  enabled: boolean;
+  email?: string;
+  password?: string;
+}
+
+/** GET /api/users — never carries a password hash. */
+export interface UserDto {
+  id: number;
+  email: string;
+  adminRole: ControlRole;
+  toolRole: string;
+  kind: UserKind;
+  isDemo: boolean;
+  status: UserStatus;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** POST /api/auth/send-code — devCode only exists in test mode. */
@@ -103,11 +136,12 @@ export interface AuditPageDto {
 export interface IssuedKeyResponse {
   /** One-time plaintext; the server stores only its SHA-256. */
   raw: string;
-  key: ApiKeyDto;
+  /** The issue/rotate endpoints return the bare record, without join fields. */
+  key: ApiKeyRecordDto;
 }
 
-/** GET /api/keys — the hash is never present. */
-export interface ApiKeyDto {
+/** One row without the management join. */
+export interface ApiKeyRecordDto {
   id: number;
   userId: number;
   keyPrefix: string;
@@ -120,6 +154,14 @@ export interface ApiKeyDto {
   revokedAt: number | null;
   lastUsedAt: number | null;
   createdAt: number;
+}
+
+/** GET /api/keys — the hash is never present. */
+export interface ApiKeyDto extends ApiKeyRecordDto {
+  /** Joined owner email; the admin view shows it instead of guessing. */
+  userEmail: string;
+  /** Whether the current actor may revoke/rotate this key. */
+  canManage: boolean;
 }
 
 /** GET /api/tools */
