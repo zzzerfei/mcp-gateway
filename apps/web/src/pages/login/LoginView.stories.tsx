@@ -30,6 +30,8 @@ const meta = {
     onNewPasswordChange: fn(),
     confirmPassword: "",
     onConfirmPasswordChange: fn(),
+    demo: null,
+    onFillDemo: fn(),
     submitting: false,
     error: null,
     fieldErrors: {},
@@ -87,6 +89,42 @@ export const ErrorState: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("alert")).toHaveTextContent("验证码或密码不正确");
+  },
+};
+
+export const DemoEnabled: Story = {
+  args: {
+    demo: { email: "test@example.com", password: "test123456" },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+
+    // AC-UI-4: only DEMO_MODE=true renders the card, with both credentials.
+    await expect(canvas.getByRole("heading", { name: "演示账号" })).toBeVisible();
+    await expect(canvas.getByText("test@example.com")).toBeVisible();
+    await expect(canvas.getByText("test123456")).toBeVisible();
+
+    const card = canvasElement.querySelector("aside") as HTMLElement;
+    await expect(getComputedStyle(card).borderStyle).toBe("dashed");
+
+    await userEvent.click(canvas.getByRole("button", { name: "填入" }));
+    await expect(args.onFillDemo).toHaveBeenCalledTimes(1);
+  },
+};
+
+export const DemoDisabled: Story = {
+  args: { demo: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("heading", { name: "演示账号" })).not.toBeInTheDocument();
+    await expect(canvas.queryByText("test@example.com")).not.toBeInTheDocument();
+  },
+};
+
+export const DemoDark: Story = {
+  globals: { theme: "dark" },
+  args: {
+    demo: { email: "test@example.com", password: "test123456" },
   },
 };
 

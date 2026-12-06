@@ -62,6 +62,8 @@ export interface UpstreamsPanelProps {
   summary: UpstreamSummary;
   loading: boolean;
   error: string | null;
+  /** `upstreams:write`; viewer loses every mutation affordance. */
+  canWrite: boolean;
   onRetry: () => void;
   /** Returns an inline error message, or null after a successful write. */
   onSave: (input: UpstreamDraft) => Promise<string | null>;
@@ -78,7 +80,10 @@ function rowMenu(
     onOffline: () => void;
     onRestore: () => void;
   },
+  canWrite: boolean,
 ) {
+  if (!canWrite) return null;
+
   return (
     <span className="flex items-center gap-1">
       {row.enabled ? (
@@ -128,6 +133,7 @@ export function UpstreamsPanel({
   summary,
   loading,
   error,
+  canWrite,
   onRetry,
   onSave,
   onRefresh,
@@ -260,18 +266,22 @@ export function UpstreamsPanel({
       width: "w-[22%]",
       render: (row) => (
         <span className="flex items-center gap-1">
-          {rowMenu(row, {
-            onEdit: () => openEdit(row),
-            onRefresh: () => void refresh(row),
-            onOffline: () => {
-              setConfirmError(null);
-              setOfflineTarget(row);
+          {rowMenu(
+            row,
+            {
+              onEdit: () => openEdit(row),
+              onRefresh: () => void refresh(row),
+              onOffline: () => {
+                setConfirmError(null);
+                setOfflineTarget(row);
+              },
+              onRestore: () => {
+                setConfirmError(null);
+                setRestoreTarget(row);
+              },
             },
-            onRestore: () => {
-              setConfirmError(null);
-              setRestoreTarget(row);
-            },
-          })}
+            canWrite,
+          )}
         </span>
       ),
     },
@@ -281,7 +291,7 @@ export function UpstreamsPanel({
     title: "还没有上游",
     description:
       "注册一个 HTTP MCP Server 后，它提供的工具会以 upstream__tool 命名空间出现在工具目录。",
-    action: { label: "新增上游", onClick: openCreate },
+    action: canWrite ? { label: "新增上游", onClick: openCreate } : undefined,
   };
 
   return (
@@ -311,9 +321,11 @@ export function UpstreamsPanel({
           >
             刷新
           </Button>
-          <Button size="sm" icon={<FiPlus aria-hidden />} onClick={openCreate}>
-            新增上游
-          </Button>
+          {canWrite ? (
+            <Button size="sm" icon={<FiPlus aria-hidden />} onClick={openCreate}>
+              新增上游
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -337,18 +349,22 @@ export function UpstreamsPanel({
         renderMobileRow={(row) => (
           <UpstreamMobileCard
             row={row}
-            actions={rowMenu(row, {
-              onEdit: () => openEdit(row),
-              onRefresh: () => void refresh(row),
-              onOffline: () => {
-                setConfirmError(null);
-                setOfflineTarget(row);
+            actions={rowMenu(
+              row,
+              {
+                onEdit: () => openEdit(row),
+                onRefresh: () => void refresh(row),
+                onOffline: () => {
+                  setConfirmError(null);
+                  setOfflineTarget(row);
+                },
+                onRestore: () => {
+                  setConfirmError(null);
+                  setRestoreTarget(row);
+                },
               },
-              onRestore: () => {
-                setConfirmError(null);
-                setRestoreTarget(row);
-              },
-            })}
+              canWrite,
+            )}
           />
         )}
       />

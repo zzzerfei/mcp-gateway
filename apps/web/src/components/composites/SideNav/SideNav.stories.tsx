@@ -5,6 +5,8 @@ import {
   GATEWAY_BRAND,
   GATEWAY_MOBILE_ITEMS,
   GATEWAY_NAV_ITEMS,
+  GATEWAY_NAV_ZONES,
+  GATEWAY_VIEWER_NAV_ZONES,
 } from "../../../mocks/navigation.tsx";
 import { SideNav, type SideNavProps } from "./SideNav.tsx";
 
@@ -62,10 +64,39 @@ export const Expanded: Story = {
     const canvas = within(canvasElement);
     const nav = canvas.getByRole("navigation", { name: "主导航" });
 
-    // Ten desktop destinations, all named.
-    await expect(within(nav).getAllByRole("button")).toHaveLength(10);
+    // Eleven desktop destinations, all named (the role-visible set is filtered
+    // by the shell; this story pins the full owner list).
+    await expect(within(nav).getAllByRole("button")).toHaveLength(11);
     await expect(canvas.getByText("MCP 网关")).toBeVisible();
     await expect(canvas.getByText("治理控制台 v2.0")).toBeVisible();
+  },
+};
+
+export const TwoZonesAdmin: Story = {
+  args: { zones: GATEWAY_NAV_ZONES, items: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nav = canvas.getByRole("navigation", { name: "主导航" });
+
+    await expect(within(nav).getAllByRole("button")).toHaveLength(11);
+    await expect(within(nav).getByText("运行")).toBeVisible();
+    await expect(within(nav).getByText("治理")).toBeVisible();
+    // Admin: runtime writable, governance read-only.
+    await expect(within(nav).getByText("只读")).toBeVisible();
+    await expect(within(nav).getByRole("button", { name: "用户" })).toBeVisible();
+  },
+};
+
+export const ViewerZones: Story = {
+  args: { zones: GATEWAY_VIEWER_NAV_ZONES, items: undefined },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nav = canvas.getByRole("navigation", { name: "主导航" });
+
+    // Viewer: 用户 is not in the role-visible set, both zones carry 只读.
+    await expect(within(nav).getAllByRole("button")).toHaveLength(10);
+    await expect(within(nav).queryByRole("button", { name: "用户" })).not.toBeInTheDocument();
+    await expect(within(nav).getAllByText("只读")).toHaveLength(2);
   },
 };
 

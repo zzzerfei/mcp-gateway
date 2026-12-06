@@ -48,6 +48,14 @@ export interface PermissionEditorProps {
   mode: RbacMode;
   modeSaving: boolean;
   onModeChange: (mode: RbacMode) => void;
+  /** `rbac:write` — owner only; admin keeps preview, viewer gets neither. */
+  canWrite: boolean;
+  canPreview: boolean;
+  /** `settings:write` — the enforce/observe switch is a settings write. */
+  canWriteSettings: boolean;
+  /** Owner-only role CRUD; omitted for admin/viewer removes the affordances. */
+  onCreateRole?: () => void;
+  onDeleteRole?: (roleId: string) => void;
   /** Returns a validation error, or null after the rule joined the draft. */
   onAddRule: (effect: RuleEffect, pattern: string, memo: string) => string | null;
   onRemoveRule: (id: string) => void;
@@ -71,6 +79,11 @@ export function PermissionEditor({
   mode,
   modeSaving,
   onModeChange,
+  canWrite,
+  canPreview,
+  canWriteSettings,
+  onCreateRole,
+  onDeleteRole,
   onAddRule,
   onRemoveRule,
   onPreview,
@@ -99,7 +112,13 @@ export function PermissionEditor({
         ) : rolesLoading ? (
           <Skeleton variant="text" lines={6} label="角色加载中" />
         ) : (
-          <RoleList roles={roles} activeRoleId={activeRole ?? undefined} onSelect={onSelectRole} />
+          <RoleList
+            roles={roles}
+            activeRoleId={activeRole ?? undefined}
+            onSelect={onSelectRole}
+            onCreate={onCreateRole}
+            onDelete={onDeleteRole}
+          />
         )}
       </div>
 
@@ -128,10 +147,12 @@ export function PermissionEditor({
               value={mode}
               onValueChange={(value) => onModeChange(value === "observe" ? "observe" : "enforce")}
               variant="compact"
-              disabled={modeSaving || !activeRole}
+              disabled={modeSaving || !activeRole || !canWriteSettings}
             />
             <p className="text-neutral-text-secondary font-sans text-xs">
-              影子模式放行越权调用，只记 rbac_would_forbid 审计。
+              {canWriteSettings
+                ? "影子模式放行越权调用，只记 rbac_would_forbid 审计。"
+                : "只读：只有所有者可以切换 RBAC 模式。"}
             </p>
           </div>
         </header>
@@ -160,13 +181,15 @@ export function PermissionEditor({
                   memo={rule.memo}
                   dirty={rule.dirty}
                   actions={
-                    <IconButton
-                      label={`删除规则 ${rule.pattern}`}
-                      icon={<FiTrash2 aria-hidden />}
-                      size="sm"
-                      variant="danger"
-                      onClick={() => onRemoveRule(rule.id)}
-                    />
+                    canWrite ? (
+                      <IconButton
+                        label={`删除规则 ${rule.pattern}`}
+                        icon={<FiTrash2 aria-hidden />}
+                        size="sm"
+                        variant="danger"
+                        onClick={() => onRemoveRule(rule.id)}
+                      />
+                    ) : undefined
                   }
                 />
               ))}
@@ -174,51 +197,60 @@ export function PermissionEditor({
           )}
         </div>
 
-        <div className="border-neutral-divider border-t p-md">
-          <div className="grid gap-sm sm:grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-            <Select
-              label="效果"
-              size="sm"
-              variant="form"
-              options={[
-                { value: "allow", label: "allow" },
-                { value: "deny", label: "deny" },
-              ]}
-              value={effect}
-              onValueChange={(value) => setEffect(value === "deny" ? "deny" : "allow")}
-            />
-            <TextInput
-              label="模式"
-              size="sm"
-              value={pattern}
-              placeholder="crm__customer.*"
-              onChange={(event) => setPattern(event.target.value)}
-            />
-            <TextInput
-              label="说明（为什么加这条）"
-              size="sm"
-              value={memo}
-              placeholder="例如：客服只读客户列表"
-              onChange={(event) => setMemo(event.target.value)}
-            />
-            <Button size="sm" icon={<FiPlus aria-hidden />} onClick={addRule}>
-              添加规则
-            </Button>
+        {canWrite ? (
+          <div className="border-neutral-divider border-t p-md">
+            <div className="grid gap-sm sm:grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+              <Select
+                label="效果"
+                aria-label="效果"
+                size="sm"
+                variant="form"
+                options={[
+                  { value: "allow", label: "allow" },
+                  { value: "deny", label: "deny" },
+                ]}
+                value={effect}
+                onValueChange={(value) => setEffect(value === "deny" ? "deny" : "allow")}
+              />
+              <TextInput
+                label="模式"
+                size="sm"
+                value={pattern}
+                placeholder="crm__customer.*"
+                onChange={(event) => setPattern(event.target.value)}
+              />
+              <TextInput
+                label="说明（为什么加这条）"
+                size="sm"
+                value={memo}
+                placeholder="例如：客服只读客户列表"
+                onChange={(event) => setMemo(event.target.value)}
+              />
+              <Button size="sm" icon={<FiPlus aria-hidden />} onClick={addRule}>
+                添加规则
+              </Button>
+            </div>
+            {addError ? (
+              <p role="alert" className="text-status-error-6 mt-1 font-sans text-xs">
+                {addError}
+              </p>
+            ) : (
+              <p className="text-neutral-text-secondary mt-1 font-sans text-xs">
+                支持 * 通配符；保存时自动把 deny 组前置。
+              </p>
+            )}
           </div>
-          {addError ? (
-            <p role="alert" className="text-status-error-6 mt-1 font-sans text-xs">
-              {addError}
-            </p>
-          ) : (
-            <p className="text-neutral-text-secondary mt-1 font-sans text-xs">
-              支持 * 通配符；保存时自动把 deny 组前置。
-            </p>
-          )}
-        </div>
+        ) : null}
 
         <footer className="border-neutral-divider flex flex-wrap items-center justify-between gap-sm border-t px-md py-sm">
           <p className="flex items-center gap-1.5 font-sans text-xs">
-            {dirty ? (
+            {!canWrite ? (
+              <span className="text-neutral-text-secondary">
+                {canPreview
+                  ? "只读 · 管理员可以预览影响，不能保存或回滚。"
+                  : "只读 · 查看者不能修改权限规则。"}
+              </span>
+            ) : dirty ? (
               <>
                 <span aria-hidden className="bg-status-warning-6 size-1.5 rounded-full" />
                 <span className="text-status-warning-7">有未保存变更 · 匹配顺序：deny 组优先</span>
@@ -227,14 +259,27 @@ export function PermissionEditor({
               <span className="text-neutral-text-secondary">规则已保存 · 首条命中决定</span>
             )}
           </p>
-          <Button
-            size="sm"
-            onClick={onPreview}
-            loading={previewLoading}
-            disabled={!activeRole || rulesLoading || !dirty}
-          >
-            保存（预览影响）
-          </Button>
+
+          {canWrite ? (
+            <Button
+              size="sm"
+              onClick={onPreview}
+              loading={previewLoading}
+              disabled={!activeRole || rulesLoading || !dirty}
+            >
+              保存（预览影响）
+            </Button>
+          ) : canPreview ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onPreview}
+              loading={previewLoading}
+              disabled={!activeRole || rulesLoading}
+            >
+              预览影响
+            </Button>
+          ) : null}
         </footer>
       </section>
     </div>

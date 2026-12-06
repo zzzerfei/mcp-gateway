@@ -2,6 +2,8 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiKeyService } from "../src/auth/apikey.service.ts";
+import type { TokenPayload } from "../src/auth/auth.service.ts";
+import { loadConfig } from "../src/config.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { RegistryRepository } from "../src/repositories/registry-repository.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
@@ -38,16 +40,24 @@ beforeAll(async () => {
   harness = await createTestApp();
   app = harness.app;
   const users = app.get(IdentityRepository);
+  const owner = await users.findUserByEmail(loadConfig().bootstrapEmail);
   const restricted = await users.findUserByEmail("restricted@example.com");
-  if (!restricted) throw new Error("seed user restricted@example.com is missing");
-  restrictedKey = (
-    await app.get(ApiKeyService).issue({
-      userId: restricted.id,
-      userName: restricted.email,
-      name: "call-first-test",
-      toolRole: "restricted",
-    })
-  ).raw;
+  if (!owner || !restricted) throw new Error("seed users are missing");
+  const ownerActor: TokenPayload = {
+    sub: owner.id,
+    email: owner.email,
+    adminRole: owner.adminRole,
+    toolRole: owner.toolRole,
+    mustChangePassword: false,
+    kind: "access",
+  };
+  const issued = await app.get(ApiKeyService).issueKey(ownerActor, {
+    userId: restricted.id,
+    name: "call-first-test",
+    toolRole: "restricted",
+  });
+  if (!issued.ok) throw new Error("test key issuance failed");
+  restrictedKey = issued.value.raw;
   // The seeded mock upstream is loopback. SSRF protection blocks it by default;
   // this is the same test-only exception admin-api.test.ts makes.
   await app

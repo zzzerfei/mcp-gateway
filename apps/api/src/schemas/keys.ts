@@ -2,6 +2,8 @@ import { z } from "zod";
 import { createZodDto } from "./zod-dto.ts";
 
 export const IssueKeySchema = z.object({
+  // Omitted = issue for the current user. Owner/admin may name another user.
+  userId: z.number().int().positive().optional().describe("Key 绑定用户，默认当前用户"),
   name: z.string().min(1).max(80).describe("Key 用途命名"),
   toolRole: z.string().min(1).describe("数据面工具角色"),
   expiresInDays: z.number().int().positive().nullable().optional(),

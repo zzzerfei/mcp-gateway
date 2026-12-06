@@ -1,5 +1,7 @@
 // Domain objects returned by repositories. Database row types never escape the
 // repository layer, so a renamed column cannot leak into a service.
+export type UserKind = "human" | "service";
+
 export interface DomainUser {
   id: number;
   email: string;
@@ -7,6 +9,21 @@ export interface DomainUser {
   mustChangePassword: boolean;
   adminRole: string;
   toolRole: string;
+  kind: UserKind;
+  isDemo: boolean;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Control-plane user list row. Never carries a password hash. */
+export interface UserListItem {
+  id: number;
+  email: string;
+  adminRole: string;
+  toolRole: string;
+  kind: UserKind;
+  isDemo: boolean;
   status: string;
   createdAt: number;
   updatedAt: number;
@@ -34,6 +51,19 @@ export interface ApiKeyRecord {
   revokedAt: number | null;
   lastUsedAt: number | null;
   createdAt: number;
+}
+
+/** A key joined to its owner, for ownership and visibility decisions. */
+export interface ApiKeyWithOwner {
+  key: ApiKeyRecord;
+  userEmail: string;
+  userAdminRole: string;
+}
+
+/** Management view returned by GET /api/keys. Never carries the hash. */
+export interface ManagedApiKeyRecord extends ApiKeyRecord {
+  userEmail: string;
+  canManage: boolean;
 }
 
 export interface Rule {

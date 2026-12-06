@@ -81,6 +81,31 @@ export interface RuleInput {
   memo?: string;
 }
 
+function invalidateAfterRoleWrite(queryClient: ReturnType<typeof useQueryClient>): void {
+  void queryClient.invalidateQueries({ queryKey: permissionsKeys.all });
+  // Role CRUD writes a change-log row too.
+  void queryClient.invalidateQueries({ queryKey: ["changes"] });
+}
+
+/** Owner-only custom-role creation; built-in and duplicate names 409/400. */
+export function useCreateRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; description?: string }) =>
+      api.post<RoleDto>("/roles", input),
+    onSuccess: () => invalidateAfterRoleWrite(queryClient),
+  });
+}
+
+/** Owner-only; the backend refuses built-ins and roles still used by keys. */
+export function useDeleteRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.del(`/roles/${encodeURIComponent(name)}`),
+    onSuccess: () => invalidateAfterRoleWrite(queryClient),
+  });
+}
+
 export function usePreviewRules() {
   return useMutation({
     mutationFn: (input: { role: string; rules: RuleInput[] }) =>

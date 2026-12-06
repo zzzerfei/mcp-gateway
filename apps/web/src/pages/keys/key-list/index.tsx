@@ -1,10 +1,13 @@
 // Key-list connector — the page's only fetch point.
 //
-// The signed-in user is the owner of every key in this list (the backend has no
-// global admin list), so the session email is passed down rather than inferred
-// from each row. The one-time plaintext is kept here only long enough to hand
-// it to KeyRevealDialog; closing the dialog drops it.
+// The server returns every row with `userEmail` and `canManage`, so the list no
+// longer assumes "the signed-in user owns every key". Capabilities come from
+// the shared matrix: owner/admin may issue; a viewer sees only its own keys and
+// keeps revoke (its own key) but not rotate. The user picker for issuance is
+// owner/admin-only, and admin's tool-role options exclude the fully privileged
+// `admin` toolRole — the same canGrantToolRole rule the API enforces.
 
+import { can, canGrantToolRole } from "@app/shared";
 import { useMemo, useState } from "react";
 import { ApiRequestError } from "../../../api/client.ts";
 import {
@@ -15,7 +18,8 @@ import {
   type RevokeReason,
 } from "../../../api/keys.ts";
 import { useRoles } from "../../../api/permissions.ts";
-import type { SessionUser } from "../../../api/types.ts";
+import { useUsers } from "../../../api/users.ts";
+import type { ControlRole, SessionUser } from "../../../api/types.ts";
 import { KeyRevealDialog } from "../../../components/business/KeyRevealDialog/KeyRevealDialog.tsx";
 import { Toast } from "../../../components/composites/Toast/Toast.tsx";
 import { useToasts } from "../../../components/composites/Toast/useToasts.ts";
@@ -33,40 +37,58 @@ interface RevealState {
   variant: "issue" | "rotate";
   role: string;
   label: string;
+  owner: string;
   expiresInDays?: number;
 }
 
 export interface KeyListConnectorProps {
   session: SessionUser;
+  role: ControlRole;
 }
 
-export function KeyListConnector({ session }: KeyListConnectorProps) {
+export function KeyListConnector({ session, role }: KeyListConnectorProps) {
   const keys = useKeys();
   const roles = useRoles();
+  // A viewer's GET /users is a 403 by design; never fire it.
+  const users = useUsers(role !== "viewer");
   const issue = useIssueKey();
   const rotate = useRotateKey();
   const revoke = useRevokeKey();
   const toasts = useToasts();
   const [reveal, setReveal] = useState<RevealState | null>(null);
 
-  const rows = useMemo(
-    () => (keys.data ?? []).map((key) => toKeyRow(key, session.email)),
-    [keys.data, session.email],
-  );
+  const rows = useMemo(() => (keys.data ?? []).map((key) => toKeyRow(key)), [keys.data]);
   const summary = useMemo(() => summarizeKeys(rows), [rows]);
+
   const roleOptions = useMemo(
-    () => (roles.data ?? []).map((role) => ({ value: role.name, label: role.name })),
-    [roles.data],
+    () =>
+      (roles.data ?? [])
+        .filter((entry) => canGrantToolRole(role, entry.name))
+        .map((entry) => ({ value: entry.name, label: entry.name })),
+    [roles.data, role],
+  );
+
+  const userOptions = useMemo(
+    () =>
+      (users.data ?? [])
+        .filter((user) => user.status === "active")
+        .map((user) => ({ userId: user.id, email: user.email })),
+    [users.data],
   );
 
   const issueKey = async (input: IssueKeyInput): Promise<KeyMutationOutcome> => {
     try {
       const issued = await issue.mutateAsync(input);
+      const owner =
+        input.userId !== undefined
+          ? ((users.data ?? []).find((user) => user.id === input.userId)?.email ?? session.email)
+          : session.email;
       setReveal({
         plaintextKey: issued.raw,
         variant: "issue",
         role: issued.key.toolRole,
         label: issued.key.name,
+        owner,
         expiresInDays: input.expiresInDays ?? undefined,
       });
       return { error: null };
@@ -84,6 +106,7 @@ export function KeyListConnector({ session }: KeyListConnectorProps) {
         variant: "rotate",
         role: rotated.key.toolRole || row.toolRole,
         label: rotated.key.name || row.name,
+        owner: row.owner,
       });
       toasts.show(
         "success",
@@ -116,9 +139,15 @@ export function KeyListConnector({ session }: KeyListConnectorProps) {
         onRetry={() => {
           void keys.refetch();
           void roles.refetch();
+          if (role !== "viewer") void users.refetch();
         }}
         roleOptions={roleOptions}
         defaultToolRole={session.toolRole}
+        canIssue={can(role, "keys:issue")}
+        canRotate={can(role, "keys:rotate")}
+        canRevoke={can(role, "keys:revoke")}
+        userOptions={role === "viewer" ? undefined : userOptions}
+        defaultUserId={session.sub}
         onIssue={issueKey}
         onRotate={rotateKey}
         onRevoke={revokeKey}
@@ -134,7 +163,7 @@ export function KeyListConnector({ session }: KeyListConnectorProps) {
           }}
           plaintextKey={reveal.plaintextKey}
           variant={reveal.variant}
-          owner={session.email}
+          owner={reveal.owner}
           role={reveal.role}
           label={reveal.label}
           expiresInDays={reveal.expiresInDays}

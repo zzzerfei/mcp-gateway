@@ -20,9 +20,11 @@ function errorText(error: unknown): string {
 export interface BackupsConnectorProps {
   page: number;
   onPageChange: (page: number) => void;
+  /** Owner-only `backups:write`; admin and viewer keep the history read-only. */
+  canWrite: boolean;
 }
 
-export function BackupsConnector({ page, onPageChange }: BackupsConnectorProps) {
+export function BackupsConnector({ page, onPageChange, canWrite }: BackupsConnectorProps) {
   const toasts = useToasts();
   const backups = useBackups(page, BACKUP_PAGE_SIZE);
   const manual = useManualBackup();
@@ -48,6 +50,7 @@ export function BackupsConnector({ page, onPageChange }: BackupsConnectorProps) 
         onRetry={() => void backups.refetch()}
         onPageChange={onPageChange}
         onCreate={create}
+        canWrite={canWrite}
       />
       <Toast messages={toasts.messages} onDismiss={toasts.dismiss} />
     </>

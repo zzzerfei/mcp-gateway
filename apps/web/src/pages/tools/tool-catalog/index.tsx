@@ -38,9 +38,14 @@ function errorText(error: unknown): string {
 export interface ToolCatalogConnectorProps {
   filter: ToolFilterState;
   onFilterChange: (filter: ToolFilterState) => void;
+  canWrite: boolean;
 }
 
-export function ToolCatalogConnector({ filter, onFilterChange }: ToolCatalogConnectorProps) {
+export function ToolCatalogConnector({
+  filter,
+  onFilterChange,
+  canWrite,
+}: ToolCatalogConnectorProps) {
   const navigate = useNavigate();
   const tools = useTools();
   const upstreams = useUpstreams();
@@ -137,6 +142,7 @@ export function ToolCatalogConnector({ filter, onFilterChange }: ToolCatalogConn
         loading={tools.isPending}
         error={tools.error ? errorText(tools.error) : null}
         impactError={allRules.error ? "规则影响暂不可用，徽章可能不准确" : null}
+        canWrite={canWrite}
         onRetry={() => {
           void tools.refetch();
           void upstreams.refetch();

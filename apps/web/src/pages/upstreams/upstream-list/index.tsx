@@ -20,7 +20,11 @@ function errorText(error: unknown): string {
     : "请求失败，请稍后重试";
 }
 
-export function UpstreamListConnector() {
+export interface UpstreamListConnectorProps {
+  canWrite: boolean;
+}
+
+export function UpstreamListConnector({ canWrite }: UpstreamListConnectorProps) {
   const upstreams = useUpstreams();
   const tools = useTools();
   const register = useRegisterUpstream();
@@ -114,6 +118,7 @@ export function UpstreamListConnector() {
         summary={summary}
         loading={upstreams.isPending}
         error={upstreams.error ? errorText(upstreams.error) : null}
+        canWrite={canWrite}
         onRetry={() => {
           void upstreams.refetch();
           void tools.refetch();

@@ -14,6 +14,11 @@ export const users = pgTable(
     mustChangePassword: integer("must_change_password").notNull().default(0),
     adminRole: text("admin_role").notNull().default("viewer"),
     toolRole: text("tool_role").notNull().default("intern"),
+    // human accounts can log in; service accounts only hold API keys.
+    kind: text("kind").notNull().default("human"),
+    // The public demo account is seeded only when DEMO_MODE is on; it must not
+    // be able to change its password or mint credentials.
+    isDemo: integer("is_demo").notNull().default(0),
     status: text("status").notNull().default("active"),
     createdAt: bigint("created_at", { mode: "number" }).notNull(),
     updatedAt: bigint("updated_at", { mode: "number" }).notNull(),

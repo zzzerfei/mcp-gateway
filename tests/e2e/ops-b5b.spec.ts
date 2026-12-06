@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { E2E_OWNER } from "./accounts.ts";
 
 // ⑤b main-flow regression for B5b's two ops pages.
 //
@@ -8,18 +9,13 @@ import { expect, type Page, test } from "@playwright/test";
 // have no browser, so this is the only layer that sees the wiring.
 //
 // Serial with the rest of the suite: workers=1, one throwaway database. The
-// restricted account is used because auth.spec.ts rotates the owner password.
+// backup trigger is owner-only; it uses the E2E owner fixture from boot.ts.
 test.describe.configure({ mode: "serial" });
-
-const RESTRICTED = {
-  email: "restricted@example.com",
-  password: "restricted-demo-password",
-};
 
 async function login(page: Page): Promise<void> {
   await page.goto("/login");
-  await page.getByLabel(/邮箱/).fill(RESTRICTED.email);
-  await page.getByLabel(/^密码/).fill(RESTRICTED.password);
+  await page.getByLabel(/邮箱/).fill(E2E_OWNER.email);
+  await page.getByLabel(/^密码/).fill(E2E_OWNER.password);
   await page.getByRole("button", { name: "登录" }).click();
   await expect(page).toHaveURL(/\/$/);
 }

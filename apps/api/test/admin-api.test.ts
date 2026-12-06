@@ -2,8 +2,7 @@ import request from "supertest";
 import type { INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiKeyService } from "../src/auth/apikey.service.ts";
-import { AuthService } from "../src/auth/auth.service.ts";
-import { loadConfig } from "../src/config.ts";
+import { AuthService, type TokenPayload } from "../src/auth/auth.service.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { RegistryRepository } from "../src/repositories/registry-repository.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
@@ -12,24 +11,38 @@ let harness: TestApp;
 let app: INestApplication;
 let cookie: string[];
 let mcwKey: string;
-const config = loadConfig();
 
 beforeAll(async () => {
   harness = await createTestApp();
   app = harness.app;
   const auth = app.get(AuthService);
   const users = app.get(IdentityRepository);
-  const owner = await users.findUserByEmail(config.bootstrapEmail);
-  const token = await auth.signToken({ ...owner!, mustChangePassword: false });
+  // A dedicated owner keeps this file independent of the bootstrap account's
+  // mustChangePassword state (and of other test files touching it).
+  const owner = await users.createUser({
+    email: `admin-api-owner-${Date.now()}@example.com`,
+    passwordHash: "",
+    adminRole: "owner",
+    toolRole: "admin",
+    mustChangePassword: false,
+  });
+  const token = await auth.signToken(owner);
   cookie = [`mgw_jwt=${token}`];
-  mcwKey = (
-    await app.get(ApiKeyService).issue({
-      userId: owner!.id,
-      userName: owner!.email,
-      name: "admin-api-test",
-      toolRole: "admin",
-    })
-  ).raw;
+  const actor: TokenPayload = {
+    sub: owner.id,
+    email: owner.email,
+    adminRole: owner.adminRole,
+    toolRole: owner.toolRole,
+    mustChangePassword: false,
+    kind: "access",
+  };
+  const issued = await app.get(ApiKeyService).issueKey(actor, {
+    userId: owner.id,
+    name: "admin-api-test",
+    toolRole: "admin",
+  });
+  if (!issued.ok) throw new Error("test key issuance failed");
+  mcwKey = issued.value.raw;
   // The mock upstream is loopback; allow it explicitly in this one test DB.
   await app
     .get(RegistryRepository)

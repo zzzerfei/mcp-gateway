@@ -5,6 +5,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuthService } from "../src/auth/auth.service.ts";
+import type { DomainUser } from "../src/domain.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
 
@@ -16,6 +17,7 @@ import { createTestApp, type TestApp } from "./test-app.ts";
 let harness: TestApp;
 let app: INestApplication;
 let cookie: string[];
+let creator: DomainUser;
 const backupDir = mkdtempSync(join(tmpdir(), "mgw-backup-api-"));
 
 beforeAll(async () => {
@@ -24,9 +26,16 @@ beforeAll(async () => {
 
   const auth = app.get(AuthService);
   const users = app.get(IdentityRepository);
-  const restricted = await users.findUserByEmail("restricted@example.com");
-  if (!restricted) throw new Error("seed user restricted@example.com is missing");
-  const token = await auth.signToken({ ...restricted, mustChangePassword: false });
+  // POST /api/backups is owner-only now; a dedicated owner keeps this file
+  // independent of the bootstrap account's password-change state.
+  creator = await users.createUser({
+    email: `backups-api-owner-${Date.now()}@example.com`,
+    passwordHash: "",
+    adminRole: "owner",
+    toolRole: "admin",
+    mustChangePassword: false,
+  });
+  const token = await auth.signToken(creator);
   cookie = [`mgw_jwt=${token}`];
 });
 
@@ -75,7 +84,7 @@ describe("POST /api/backups · 真实手动备份", () => {
       .send({});
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
-      createdBy: "restricted@example.com",
+      createdBy: creator.email,
       status: "ok",
     });
     expect(created.body.id).toBeTypeOf("number");

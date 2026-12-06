@@ -15,6 +15,8 @@ function key(patch: Partial<ApiKeyDto> = {}): ApiKeyDto {
   return {
     id: 7,
     userId: 1,
+    userEmail: "owner@example.com",
+    canManage: true,
     keyPrefix: "mgw_7f3a",
     name: "客服中台",
     team: "platform",
@@ -58,12 +60,13 @@ describe("key formatting", () => {
 });
 
 describe("row mapping and summary", () => {
-  it("把登录用户填进使用者列（Key 是每用户资产）", () => {
-    expect(toKeyRow(key(), "owner@example.com", NOW)).toMatchObject({
+  it("userEmail/canManage 直接来自接口，不再猜当前登录用户", () => {
+    expect(toKeyRow(key(), NOW)).toMatchObject({
       id: 7,
       prefix: "mgw_7f3a",
       name: "客服中台",
       owner: "owner@example.com",
+      canManage: true,
       toolRole: "intern",
       status: "active",
     });
@@ -71,9 +74,9 @@ describe("row mapping and summary", () => {
 
   it("汇总各状态数量", () => {
     const rows = [
-      toKeyRow(key({ id: 1 }), "o@example.com", NOW),
-      toKeyRow(key({ id: 2, revoked: true }), "o@example.com", NOW),
-      toKeyRow(key({ id: 3, expiresAt: NOW - 1 }), "o@example.com", NOW),
+      toKeyRow(key({ id: 1 }), NOW),
+      toKeyRow(key({ id: 2, revoked: true }), NOW),
+      toKeyRow(key({ id: 3, expiresAt: NOW - 1 }), NOW),
     ];
     expect(summarizeKeys(rows)).toEqual({ total: 3, active: 1, revoked: 1, expired: 1 });
   });

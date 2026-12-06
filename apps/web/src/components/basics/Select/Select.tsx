@@ -39,6 +39,12 @@ export interface SelectProps {
   className?: string;
   /** Optional message describing the control, e.g. a filter hint. */
   description?: string;
+  /**
+   * Standalone-name fallback. A `<label for>` on a Radix trigger with
+   * role="combobox" does not reliably produce an accessible name (axe flags
+   * it), so filter controls pass aria-label explicitly.
+   */
+  "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
 }
@@ -69,6 +75,7 @@ export function Select({
   id,
   className,
   description,
+  "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   "aria-describedby": ariaDescribedBy,
 }: SelectProps) {
@@ -98,6 +105,7 @@ export function Select({
       >
         <SelectPrimitive.Trigger
           id={triggerId}
+          aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-describedby={describedBy || undefined}
           className={cn(
