@@ -73,7 +73,12 @@ jobs:
       - name: Build and switch
         run: |
           ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd $DEPLOY_PATH && docker compose build && docker compose up -d --wait --wait-timeout 180"
+            "cd $DEPLOY_PATH && docker compose build > /tmp/mgw-stage-build.log 2>&1 && docker compose up -d --wait --wait-timeout 180 >> /tmp/mgw-stage-build.log 2>&1"
+      - name: Build log (failure)
+        if: failure()
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "tail -250 /tmp/mgw-stage-build.log 2>/dev/null || true" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Health check
         run: |
