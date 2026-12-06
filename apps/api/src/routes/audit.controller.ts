@@ -1,6 +1,7 @@
 import { Controller, Get, Query, Res, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
+import { RequireCapability, RolesGuard } from "../auth/authorization.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import { EXPORT_ROW_LIMIT, AuditQueryService } from "../governance/audit-query.service.ts";
 import { ChangeLogService } from "../governance/change-log.service.ts";
@@ -8,7 +9,7 @@ import { AuditQueryDto, parseAuditQuery } from "../schemas/audit.ts";
 import { ChangeQueryDto, parseChangeQuery } from "../schemas/changes.ts";
 
 @ApiTags("Audit")
-@UseGuards(JwtGuard)
+@UseGuards(JwtGuard, RolesGuard)
 @Controller("api")
 export class AuditController {
   constructor(
@@ -17,6 +18,7 @@ export class AuditController {
   ) {}
 
   @Get("audit")
+  @RequireCapability("audit:read")
   list(@Query() query: AuditQueryDto) {
     return this.auditQuery.list(parseAuditQuery(query));
   }
@@ -24,6 +26,7 @@ export class AuditController {
   // Same filters as GET /api/audit, no pagination. Declared next to the list so
   // a future /audit/:id route cannot shadow it.
   @Get("audit/export")
+  @RequireCapability("audit:read")
   async export(@Query() query: AuditQueryDto, @Res() res: Response): Promise<void> {
     const result = await this.auditQuery.exportCsv(parseAuditQuery(query));
     if (!result.ok) {
@@ -45,6 +48,7 @@ export class AuditController {
   // permissions save/rollback lookup and the tool catalog) keep working through
   // the `targetType` + `limit` subset they already send.
   @Get("changes")
+  @RequireCapability("changes:read")
   listChanges(@Query() query: ChangeQueryDto) {
     return this.changes.list(parseChangeQuery(query));
   }

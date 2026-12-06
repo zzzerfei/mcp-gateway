@@ -5,17 +5,24 @@
 // user chip, the live health chip, logout and refresh. A layout is allowed to
 // fetch — the "pages don't fetch" rule applies to page composition, and this is
 // the one place every protected page shares.
+//
+// The session is read through the same query cache the route guard primed, not
+// only through route context: a 403 invalidates that entry (api/client.ts), and
+// this subscription is what makes the fresh adminRole reach the nav immediately
+// instead of after a full reload.
 
+import { isAdminRole } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { useLogout } from "../../api/auth.ts";
+import { useLogout, useSession } from "../../api/auth.ts";
 import { useHealth } from "../../api/health.ts";
 import { useTools } from "../../api/tools.ts";
 import type { SessionUser } from "../../api/types.ts";
+import { Tag } from "../../components/basics/Tag/Tag.tsx";
 import { ThemeSwitch } from "../../components/basics/ThemeSwitch/ThemeSwitch.tsx";
 import { useTheme } from "../../components/basics/ThemeSwitch/theme.ts";
-import type { AdminRole } from "../../components/basics/UserChip/UserChip.tsx";
+import { RoleBadge } from "../../components/business/RoleBadge/RoleBadge.tsx";
 import { HealthChip } from "../../components/business/HealthChip/HealthChip.tsx";
 import { PageShell } from "../../components/composites/PageShell/PageShell.tsx";
 import {
@@ -24,6 +31,7 @@ import {
   GATEWAY_NAV_ITEMS,
   MORE_PATH,
   navItemForPath,
+  navZonesForRole,
 } from "../../config/navigation.tsx";
 
 export interface AppLayoutProps {
@@ -31,8 +39,8 @@ export interface AppLayoutProps {
   children: ReactNode;
 }
 
-function toAdminRole(value: string): AdminRole {
-  return value === "owner" || value === "admin" || value === "viewer" ? value : "viewer";
+function toAdminRole(session: SessionUser): "owner" | "admin" | "viewer" {
+  return isAdminRole(session.adminRole) ? session.adminRole : "viewer";
 }
 
 export function AppLayout({ session, children }: AppLayoutProps) {
@@ -42,12 +50,31 @@ export function AppLayout({ session, children }: AppLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
   const { choice, setChoice } = useTheme();
 
+  // The guard already put /me in the cache; subscribing here means a role
+  // change (or a 403-triggered invalidation) updates the whole shell.
+  const sessionQuery = useSession();
+  const currentSession = sessionQuery.data ?? session;
+  const role = toAdminRole(currentSession);
+
   const health = useHealth();
   const tools = useTools();
   const logout = useLogout();
 
   const current = navItemForPath(pathname);
   const title = pathname === MORE_PATH ? "更多" : (current?.label ?? GATEWAY_BRAND.name);
+  const navZones = navZonesForRole(role);
+  const readOnly = role === "viewer";
+
+  const roleBadge = (
+    <span className="inline-flex items-center gap-1.5">
+      <RoleBadge roleName={role} />
+      {readOnly ? (
+        <Tag variant="readonly" size="sm">
+          只读
+        </Tag>
+      ) : null}
+    </span>
+  );
 
   const handleNavigate = (id: string) => {
     if (id === "more") {
@@ -77,12 +104,15 @@ export function AppLayout({ session, children }: AppLayoutProps) {
       title={title}
       brand={GATEWAY_BRAND}
       navItems={GATEWAY_NAV_ITEMS}
+      navZones={navZones}
       activeNavId={current?.id ?? (pathname === MORE_PATH ? "more" : "")}
       onNavigate={handleNavigate}
       collapsed={collapsed}
       onCollapsedChange={setCollapsed}
       health={healthChip}
-      user={{ email: session.email, role: toAdminRole(session.adminRole) }}
+      user={{ email: currentSession.email, role, roleBadge: <RoleBadge roleName={role} /> }}
+      roleBadge={roleBadge}
+      readOnly={readOnly}
       onRefresh={() => void queryClient.invalidateQueries()}
       onLogout={handleLogout}
       actions={

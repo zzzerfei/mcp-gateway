@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Post,
   Req,
   Res,
@@ -15,6 +16,7 @@ import { AuthService, type TokenPayload } from "../auth/auth.service.ts";
 import { CurrentUser } from "../auth/decorators.ts";
 import { JWT_COOKIE, JwtGuard, REFRESH_COOKIE } from "../auth/guards.ts";
 import type { ServiceResult } from "../common/errors.ts";
+import { type AppConfig, CONFIG } from "../config.ts";
 import type {
   ChangePasswordDto,
   CodeLoginDto,
@@ -25,7 +27,18 @@ import type {
 @ApiTags("Auth")
 @Controller("api/auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    @Inject(CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  // Public by design: the demo credentials are meant to be shown on the login
+  // page. DEMO_MODE=false makes this endpoint return only { enabled: false }.
+  @Get("demo")
+  demo(): { enabled: boolean; email?: string; password?: string } {
+    if (!this.config.demoMode) return { enabled: false };
+    return { enabled: true, email: "test@example.com", password: "test123456" };
+  }
 
   @Post("send-code")
   @HttpCode(HttpStatus.OK)
@@ -51,7 +64,14 @@ export class AuthController {
     res: Response,
     pending: Promise<
       ServiceResult<{
-        user: { email: string; adminRole: string; toolRole: string; mustChangePassword: boolean };
+        user: {
+          email: string;
+          adminRole: string;
+          toolRole: string;
+          mustChangePassword: boolean;
+          kind: "human" | "service";
+          isDemo: boolean;
+        };
         token: string;
         refreshToken: string;
       }>
@@ -68,6 +88,8 @@ export class AuthController {
       adminRole: result.value.user.adminRole,
       toolRole: result.value.user.toolRole,
       mustChangePassword: result.value.user.mustChangePassword,
+      kind: result.value.user.kind,
+      isDemo: result.value.user.isDemo,
     });
   }
 
@@ -109,7 +131,8 @@ export class AuthController {
   ): Promise<void> {
     const changed = await this.auth.changePassword(user.sub, dto.currentPassword, dto.newPassword);
     if (!changed.ok) {
-      res.status(HttpStatus.BAD_REQUEST).json({ error: "修改密码失败", reason: changed.reason });
+      const status = changed.reason === "forbidden" ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST;
+      res.status(status).json({ error: "修改密码失败", reason: changed.reason });
       return;
     }
     // The old token still carries mustChangePassword=true. Re-login with the

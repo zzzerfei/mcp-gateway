@@ -75,6 +75,11 @@ export interface ImpactPreviewDrawerProps {
   onApply?: () => void;
   onRollback?: () => void;
   onOpenChanges?: () => void;
+  /**
+   * `rbac:write`. Admin may preview but not apply/roll back, so the drawer's
+   * footer loses those actions while keeping the impact data readable.
+   */
+  canApply?: boolean;
 }
 
 const numberFormat = (value: number) => value.toLocaleString("en-US");
@@ -157,6 +162,7 @@ export function ImpactPreviewDrawer({
   onApply,
   onRollback,
   onOpenChanges,
+  canApply = true,
 }: ImpactPreviewDrawerProps) {
   const applied = variant === "applied";
   const close = () => onOpenChange(false);
@@ -165,9 +171,15 @@ export function ImpactPreviewDrawer({
     ? appliedAt
       ? `已应用 · ${appliedAt}`
       : "已应用"
-    : "保存前先看：谁可见 / 失去什么 / 近 7d 实际调用";
+    : canApply
+      ? "保存前先看：谁可见 / 失去什么 / 近 7d 实际调用"
+      : "只读预演：管理员可以查看影响，不能应用或回滚";
 
-  const footer = applied ? (
+  const footer = !canApply ? (
+    <Button variant="secondary" onClick={close}>
+      关闭
+    </Button>
+  ) : applied ? (
     <>
       <Button variant="secondary" onClick={close}>
         关闭
@@ -292,7 +304,9 @@ export function ImpactPreviewDrawer({
         <p className="border-neutral-divider text-neutral-text-secondary border-t pt-sm font-sans text-xs">
           {applied
             ? "回滚会写入一条新的变更记录，不删除历史。"
-            : "预演不落库；应用后写变更记录，可一键回滚。"}
+            : canApply
+              ? "预演不落库；应用后写变更记录，可一键回滚。"
+              : "预演不落库；当前角色只能查看影响，不能应用或回滚。"}
         </p>
       </div>
     </SidePanelDetail>

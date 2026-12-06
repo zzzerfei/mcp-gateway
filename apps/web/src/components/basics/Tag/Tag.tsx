@@ -3,7 +3,14 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "../../../lib/cn.ts";
 
-export type TagVariant = "neutral" | "success" | "warning" | "danger" | "info" | "outline";
+export type TagVariant =
+  | "neutral"
+  | "success"
+  | "warning"
+  | "danger"
+  | "info"
+  | "outline"
+  | "readonly";
 export type TagSize = "sm" | "md";
 
 export interface TagProps extends Omit<HTMLAttributes<HTMLSpanElement>, "className"> {
@@ -24,6 +31,9 @@ const VARIANTS: Record<TagVariant, string> = {
   danger: "border-status-error-6/40 bg-status-error-1 text-status-error-6",
   info: "border-status-info-6/40 bg-status-info-1 text-status-info-6",
   outline: "border-neutral-border bg-transparent text-neutral-text-secondary",
+  // Dashed, not coloured: "read-only" is a mode, not a severity. The word in
+  // the tag carries the meaning; the dashed outline is the visual echo.
+  readonly: "border-neutral-border border-dashed bg-transparent text-neutral-text-secondary",
 };
 
 const SIZES: Record<TagSize, string> = {

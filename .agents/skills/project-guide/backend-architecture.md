@@ -242,6 +242,22 @@ drizzle-kit 靠它算出下一次 diff。
 两条通道的校验互不读取对方的凭据：API Key 进不了 `/api/*`，JWT 进不了 `/mcp`。
 Guard 属于 HTTP 层，可以抛 Nest 异常；业务服务不行。
 
+## 控制面授权：角色与能力矩阵
+
+- 控制面只有三个角色：`owner` / `admin` / `viewer`。能力矩阵的唯一真源是
+  `packages/shared/src/authz.ts` 的 `can(role, action)`：后端 `RolesGuard` 与前端
+  导航/按钮都调用它，改规则只改这一处。
+- 路由用 `@RequireCapability("users:read")` 一类装饰器声明能力，controller 不写
+  "如果角色是 owner" 的分支；`RequireCapability` 的元数据由 `RolesGuard` 读取。
+- `JwtGuard` 每个请求都用 `IdentityRepository.findUserById` 重读用户的
+  `admin_role`/`status`，所以改角色或停用在下一次请求就生效，不依赖 JWT 过期；
+  停用还会清掉该用户 Key 的验证缓存，但不会把 Key 标记为吊销。
+- 用户与角色写操作在 `auth/user.service.ts` / `auth/role.service.ts`；`users.kind`
+  (`human`/`service`) 与 `users.is_demo` 是表结构的一部分（`db/schema.ts`）。服务
+  账号不能登录，只能持有 Key；最后一个 active owner 不能被降级或停用。
+- admin 可以签发 Key，但 `canGrantToolRole("admin", toolRole)` 拒绝 `admin`
+  toolRole；轮换也走同一检查，不能用旧 Key 的 toolRole 绕过。
+
 ## MCP 传输
 
 `transport/mcp.controller.ts` 是手写的 JSON-RPC 端点，**不是** REST DTO：

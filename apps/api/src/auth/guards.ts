@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import type { Caller } from "../domain.ts";
+import { IdentityRepository } from "../repositories/identity-repository.ts";
 import { ApiKeyService } from "./apikey.service.ts";
 import { AuthService, type TokenPayload } from "./auth.service.ts";
 
@@ -33,7 +34,10 @@ export class ApiKeyGuard implements CanActivate {
 
 @Injectable()
 export class JwtGuard implements CanActivate {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly identity: IdentityRepository,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<Request & { user?: TokenPayload }>();
@@ -41,11 +45,28 @@ export class JwtGuard implements CanActivate {
     if (!token) throw new UnauthorizedException("未登录");
     const payload = await this.auth.verifyToken(token);
     if (!payload || payload.kind === "refresh") throw new UnauthorizedException("令牌无效");
+
+    // Authorization never trusts the role baked into the JWT. Roles change and
+    // users get disabled; the next request must see that immediately, so the
+    // fresh user row is the only source of adminRole/toolRole/status.
+    const user = await this.identity.findUserById(payload.sub);
+    if (!user || user.status !== "active") throw new UnauthorizedException("令牌无效");
+
+    const fresh: TokenPayload = {
+      sub: user.id,
+      email: user.email,
+      adminRole: user.adminRole,
+      toolRole: user.toolRole,
+      mustChangePassword: user.mustChangePassword,
+      accountKind: user.kind,
+      isDemo: user.isDemo,
+      kind: "access",
+    };
     // The bootstrap owner must set a real password before using the console.
-    if (payload.mustChangePassword && !isPasswordChangePath(req.path)) {
+    if (fresh.mustChangePassword && !isPasswordChangePath(req.path)) {
       throw new PreconditionFailedException("首次登录请先修改密码");
     }
-    req.user = payload;
+    req.user = fresh;
     return true;
   }
 }

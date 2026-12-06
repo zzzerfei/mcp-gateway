@@ -30,6 +30,8 @@ function invalidateAfterKeyWrite(queryClient: ReturnType<typeof useQueryClient>)
 export interface IssueKeyInput {
   name: string;
   toolRole: string;
+  /** Omitted = issue for the caller; owner/admin may bind another user. */
+  userId?: number;
   expiresInDays?: number | null;
 }
 

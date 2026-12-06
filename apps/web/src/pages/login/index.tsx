@@ -12,6 +12,7 @@ import {
   sessionQueryOptions,
   useChangePassword,
   useCodeLogin,
+  useDemoAccount,
   usePasswordLogin,
   useSendCode,
   useSession,
@@ -31,7 +32,7 @@ export interface LoginPageProps {
 
 /** Only same-origin paths are honoured, so ?redirect= cannot become an open redirect. */
 export function safeRedirectTarget(value: string | undefined): string {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  return value?.startsWith("/") && !value.startsWith("//") ? value : "/";
 }
 
 function authErrorText(error: unknown): string {
@@ -77,6 +78,8 @@ export function LoginPage({ redirect, changePassword = false }: LoginPageProps) 
   // Only the force-change entry point needs the session up front; querying
   // /me on a normal visit would 401 and is not useful.
   const session = useSession(changePassword);
+  // Public and harmless: `{ enabled: false }` keeps the card out of the DOM.
+  const demo = useDemoAccount();
 
   const sendCode = useSendCode();
   const passwordLogin = usePasswordLogin();
@@ -158,6 +161,21 @@ export function LoginPage({ redirect, changePassword = false }: LoginPageProps) 
     }
   };
 
+  const handleFillDemo = () => {
+    if (!demo.data?.email || !demo.data.password) return;
+    setMode("password");
+    setEmail(demo.data.email);
+    setPassword(demo.data.password);
+    setError(null);
+    setFieldErrors({});
+    setDevCode(null);
+  };
+
+  const demoAccount =
+    demo.data?.enabled && demo.data.email && demo.data.password
+      ? { email: demo.data.email, password: demo.data.password }
+      : null;
+
   const handleChangePassword = () => {
     const errors: LoginFieldErrors = {};
     if (newPassword.length < 10) errors.newPassword = "新密码至少 10 位";
@@ -202,6 +220,8 @@ export function LoginPage({ redirect, changePassword = false }: LoginPageProps) 
       onNewPasswordChange={setNewPassword}
       confirmPassword={confirmPassword}
       onConfirmPasswordChange={setConfirmPassword}
+      demo={demoAccount}
+      onFillDemo={handleFillDemo}
       submitting={
         passwordLogin.isPending ||
         codeLogin.isPending ||

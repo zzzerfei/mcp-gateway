@@ -26,6 +26,7 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
     smtpPassword: "",
     smtpFrom: "noreply@example.com",
     testModeEmailCode: true,
+    demoMode: false,
     maxSessions: 10,
     sessionIdleTimeoutS: 60,
     backupDir: dir,

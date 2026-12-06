@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { E2E_OWNER } from "./accounts.ts";
 import { WORKER_URL } from "./ports.ts";
 
 // ⑤b main-flow regression for B5a's two ops pages.
@@ -8,13 +9,9 @@ import { WORKER_URL } from "./ports.ts";
 // a range switch that never re-queries. Those are invisible to story tests
 // (mock props) and API tests (no browser).
 //
-// Serial with the rest of the suite: workers=1, one throwaway database. The
-// restricted account is used because auth.spec.ts rotates the owner password.
-
-const RESTRICTED = {
-  email: "restricted@example.com",
-  password: "restricted-demo-password",
-};
+// Serial with the rest of the suite: workers=1, one throwaway database. Writes
+// use the E2E owner fixture from boot.ts; the restricted account is a viewer
+// and can no longer issue keys.
 
 const MCP_HEADERS = (key: string) => ({
   authorization: `Bearer ${key}`,
@@ -23,8 +20,8 @@ const MCP_HEADERS = (key: string) => ({
 
 async function login(page: Page): Promise<void> {
   await page.goto("/login");
-  await page.getByLabel(/邮箱/).fill(RESTRICTED.email);
-  await page.getByLabel(/^密码/).fill(RESTRICTED.password);
+  await page.getByLabel(/邮箱/).fill(E2E_OWNER.email);
+  await page.getByLabel(/^密码/).fill(E2E_OWNER.password);
   await page.getByRole("button", { name: "登录" }).click();
   await expect(page).toHaveURL(/\/$/);
 }
@@ -34,15 +31,11 @@ async function issueKey(page: Page, name: string): Promise<{ id: number; raw: st
     data: { name, toolRole: "restricted" },
   });
   expect(issued.status()).toBe(201);
+  // The mutation response carries the real row id, so the revoke change below
+  // can target it without an extra list round-trip.
   const body = (await issued.json()) as { raw: string; key: { id: number } };
-  // The issue response carries the record shape with a placeholder id; the
-  // change ledger stores the real row id. Read it back from the list so the
-  // revoke change below has a unique target.
-  const list = await page.request.get("/api/keys");
-  const rows = (await list.json()) as Array<{ id: number; name: string }>;
-  const created = rows.find((row) => row.name === name);
-  expect(created?.id).toBeTruthy();
-  return { id: created?.id ?? body.key.id, raw: body.raw };
+  expect(body.key.id).toBeTruthy();
+  return { id: body.key.id, raw: body.raw };
 }
 
 test("Changes 页：筛选操作人、查看 before/after 详情", async ({ page }) => {
@@ -60,7 +53,7 @@ test("Changes 页：筛选操作人、查看 before/after 详情", async ({ page
 
   // The default window is 7 days; the change written a moment ago is inside it.
   // Filtering by actor keeps rows created by other specs out of the way.
-  await page.getByLabel("操作人").fill(RESTRICTED.email);
+  await page.getByLabel("操作人").fill(E2E_OWNER.email);
   await page.getByRole("button", { name: "查询" }).click();
   await expect(page.getByText(/近 7 天 · 筛选后 \d+ 条变更/)).toBeVisible();
 

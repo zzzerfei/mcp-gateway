@@ -2,7 +2,14 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { DATABASE, type Database } from "../db/database.module.ts";
 import { apiKeys, emailCodes, users } from "../db/schema.ts";
-import type { ApiKeyRecord, DomainUser, EmailCode } from "../domain.ts";
+import type {
+  ApiKeyRecord,
+  ApiKeyWithOwner,
+  DomainUser,
+  EmailCode,
+  UserKind,
+  UserListItem,
+} from "../domain.ts";
 
 @Injectable()
 export class IdentityRepository {
@@ -20,9 +27,11 @@ export class IdentityRepository {
 
   async createUser(input: {
     email: string;
-    passwordHash: string;
+    passwordHash: string | null;
     adminRole: string;
     toolRole: string;
+    kind?: UserKind;
+    isDemo?: boolean;
     mustChangePassword: boolean;
   }): Promise<DomainUser> {
     const now = Date.now();
@@ -33,6 +42,8 @@ export class IdentityRepository {
         passwordHash: input.passwordHash,
         adminRole: input.adminRole,
         toolRole: input.toolRole,
+        kind: input.kind ?? "human",
+        isDemo: input.isDemo ? 1 : 0,
         mustChangePassword: input.mustChangePassword ? 1 : 0,
         status: "active",
         createdAt: now,
@@ -40,6 +51,50 @@ export class IdentityRepository {
       })
       .returning();
     return this.toUser(row);
+  }
+
+  /** Control-plane list; deliberately selects no password hash. */
+  async listUsers(): Promise<UserListItem[]> {
+    const rows = await this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        adminRole: users.adminRole,
+        toolRole: users.toolRole,
+        kind: users.kind,
+        isDemo: users.isDemo,
+        status: users.status,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users)
+      .orderBy(desc(users.createdAt));
+    return rows.map((row) => ({
+      ...row,
+      kind: toUserKind(row.kind),
+      isDemo: row.isDemo === 1,
+    }));
+  }
+
+  async updateUser(
+    id: number,
+    input: { adminRole?: string; toolRole?: string; status?: string },
+  ): Promise<DomainUser | null> {
+    const patch: Record<string, string | number> = { updatedAt: Date.now() };
+    if (input.adminRole !== undefined) patch.adminRole = input.adminRole;
+    if (input.toolRole !== undefined) patch.toolRole = input.toolRole;
+    if (input.status !== undefined) patch.status = input.status;
+    const [row] = await this.db.update(users).set(patch).where(eq(users.id, id)).returning();
+    return row ? this.toUser(row) : null;
+  }
+
+  /** Used by the last-owner guard before a role/status change. */
+  async countActiveOwners(): Promise<number> {
+    const rows = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.adminRole, "owner"), eq(users.status, "active")));
+    return rows.length;
   }
 
   async updatePassword(
@@ -61,6 +116,8 @@ export class IdentityRepository {
       mustChangePassword: row.mustChangePassword === 1,
       adminRole: row.adminRole,
       toolRole: row.toolRole,
+      kind: toUserKind(row.kind),
+      isDemo: row.isDemo === 1,
       status: row.status,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -108,17 +165,21 @@ export class IdentityRepository {
     toolRole: string;
     expiresAt: number | null;
     createdBy: string;
-  }): Promise<void> {
-    await this.db.insert(apiKeys).values({
-      userId: input.userId,
-      keyHash: input.keyHash,
-      keyPrefix: input.keyPrefix,
-      name: input.name,
-      toolRole: input.toolRole,
-      expiresAt: input.expiresAt,
-      createdBy: input.createdBy,
-      createdAt: Date.now(),
-    });
+  }): Promise<number> {
+    const [row] = await this.db
+      .insert(apiKeys)
+      .values({
+        userId: input.userId,
+        keyHash: input.keyHash,
+        keyPrefix: input.keyPrefix,
+        name: input.name,
+        toolRole: input.toolRole,
+        expiresAt: input.expiresAt,
+        createdBy: input.createdBy,
+        createdAt: Date.now(),
+      })
+      .returning({ id: apiKeys.id });
+    return row.id;
   }
 
   async keyByHash(hash: string): Promise<(ApiKeyRecord & { keyHash: string }) | null> {
@@ -138,6 +199,38 @@ export class IdentityRepository {
       .where(and(eq(apiKeys.userId, userId)))
       .orderBy(desc(apiKeys.createdAt));
     return rows.map((row) => this.toKey(row));
+  }
+
+  /** Admin/owner list: every key plus the owner's email and control-plane role. */
+  async listKeysWithOwner(): Promise<ApiKeyWithOwner[]> {
+    const rows = await this.db
+      .select({ key: apiKeys, userEmail: users.email, userAdminRole: users.adminRole })
+      .from(apiKeys)
+      .innerJoin(users, eq(apiKeys.userId, users.id))
+      .orderBy(desc(apiKeys.createdAt));
+    return rows.map((row) => this.toKeyWithOwner(row));
+  }
+
+  async keyWithOwnerById(id: number): Promise<ApiKeyWithOwner | null> {
+    const [row] = await this.db
+      .select({ key: apiKeys, userEmail: users.email, userAdminRole: users.adminRole })
+      .from(apiKeys)
+      .innerJoin(users, eq(apiKeys.userId, users.id))
+      .where(eq(apiKeys.id, id))
+      .limit(1);
+    return row ? this.toKeyWithOwner(row) : null;
+  }
+
+  private toKeyWithOwner(row: {
+    key: typeof apiKeys.$inferSelect;
+    userEmail: string;
+    userAdminRole: string;
+  }): ApiKeyWithOwner {
+    return {
+      key: this.toKey(row.key),
+      userEmail: row.userEmail,
+      userAdminRole: row.userAdminRole,
+    };
   }
 
   async countActiveKeysByToolRole(role: string): Promise<number> {
@@ -183,4 +276,8 @@ export class IdentityRepository {
 
 function sqlInc(column: typeof emailCodes.attempts) {
   return sql`${column} + 1`;
+}
+
+function toUserKind(value: string): UserKind {
+  return value === "service" ? "service" : "human";
 }

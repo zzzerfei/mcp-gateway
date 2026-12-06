@@ -26,6 +26,10 @@ export interface TokenPayload {
   adminRole: string;
   toolRole: string;
   mustChangePassword: boolean;
+  /** human accounts can log in; service accounts only hold API keys. */
+  accountKind?: "human" | "service";
+  /** The public demo account cannot change its password or mint credentials. */
+  isDemo?: boolean;
   kind?: "access" | "refresh";
 }
 
@@ -51,6 +55,8 @@ export class AuthService {
       adminRole: user.adminRole,
       toolRole: user.toolRole,
       mustChangePassword: user.mustChangePassword,
+      accountKind: user.kind,
+      isDemo: user.isDemo,
       kind,
     })
       .setProtectedHeader({ alg: "HS256" })
@@ -82,6 +88,8 @@ export class AuthService {
         adminRole: String(payload.adminRole),
         toolRole: String(payload.toolRole),
         mustChangePassword: payload.mustChangePassword === true,
+        accountKind: payload.accountKind === "service" ? "service" : "human",
+        isDemo: payload.isDemo === true,
         kind: payload.kind === "refresh" ? "refresh" : "access",
       };
     } catch {
@@ -94,8 +102,9 @@ export class AuthService {
     await this.repo.insertEmailCode(email, hashEmailCode(code), Date.now() + CODE_TTL_MS);
     if (this.config.testModeEmailCode) return ok({ devCode: code });
     // No distinction in the response whether the mailbox exists; only a known
-    // address receives a message.
-    if (await this.repo.findUserByEmail(email)) await sendEmailCode(this.config, email, code);
+    // human address receives a message. Service accounts cannot log in.
+    const user = await this.repo.findUserByEmail(email);
+    if (user && user.kind !== "service") await sendEmailCode(this.config, email, code);
     return ok({});
   }
 
@@ -113,7 +122,7 @@ export class AuthService {
     }
     await this.repo.markEmailCodeUsed(stored.id);
     const user = await this.repo.findUserByEmail(email);
-    if (!user || user.status !== "active") return fail("not_found");
+    if (!user || user.status !== "active" || user.kind === "service") return fail("not_found");
     return ok({
       user,
       token: await this.signToken(user),
@@ -126,7 +135,9 @@ export class AuthService {
     password: string,
   ): Promise<ServiceResult<{ user: DomainUser; token: string; refreshToken: string }>> {
     const user = await this.repo.findUserByEmail(email);
-    if (!user || !user.passwordHash || user.status !== "active") return fail("not_found");
+    if (!user || user.kind === "service" || !user.passwordHash || user.status !== "active") {
+      return fail("not_found");
+    }
     const stored = user.passwordHash.split(":");
     if (stored.length !== 3) return fail("invalid");
     const [iterations, salt, hash] = stored;
@@ -145,6 +156,9 @@ export class AuthService {
   ): Promise<ServiceResult<boolean>> {
     const user = await this.repo.findUserById(userId);
     if (!user || !user.passwordHash) return fail("not_found");
+    // The shared demo account is intentionally read-only; a visitor changing
+    // its password would lock everyone else out.
+    if (user.isDemo) return fail("forbidden");
     const [iterations, salt, hash] = user.passwordHash.split(":");
     if (!verifyPassword(current, salt, hash, Number(iterations))) return fail("invalid");
     if (next.length < 10) return fail("invalid");
@@ -161,7 +175,7 @@ export class AuthService {
     const payload = await this.verifyToken(refreshToken);
     if (!payload || payload.kind !== "refresh") return fail("invalid");
     const user = await this.repo.findUserById(payload.sub);
-    if (!user || user.status !== "active") return fail("not_found");
+    if (!user || user.status !== "active" || user.kind === "service") return fail("not_found");
     return ok({ token: await this.signToken(user) });
   }
 }

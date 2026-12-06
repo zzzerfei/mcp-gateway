@@ -13,7 +13,10 @@ export interface KeyRow {
   prefix: string;
   name: string;
   team: string;
+  /** Joined owner email from GET /api/keys. */
   owner: string;
+  /** Whether the current actor may revoke/rotate this key. */
+  canManage: boolean;
   toolRole: string;
   status: KeyStatus;
   expiresAt: number | null;
@@ -65,13 +68,14 @@ export function formatLastUsed(ts: number | null): string {
   return `${formatDate(ts)} ${pad(new Date(ts).getHours())}:${pad(new Date(ts).getMinutes())}`;
 }
 
-export function toKeyRow(key: ApiKeyDto, owner: string, now = Date.now()): KeyRow {
+export function toKeyRow(key: ApiKeyDto, now = Date.now()): KeyRow {
   return {
     id: key.id,
     prefix: key.keyPrefix,
     name: key.name,
     team: key.team,
-    owner,
+    owner: key.userEmail,
+    canManage: key.canManage,
     toolRole: key.toolRole,
     status: keyStatus(key, now),
     expiresAt: key.expiresAt,

@@ -13,6 +13,8 @@ function key(patch: Partial<ApiKeyDto>): ApiKeyDto {
   return {
     id: 1,
     userId: 1,
+    userEmail: "owner@example.com",
+    canManage: true,
     keyPrefix: "mgw_abcd",
     name: "demo",
     team: "platform",

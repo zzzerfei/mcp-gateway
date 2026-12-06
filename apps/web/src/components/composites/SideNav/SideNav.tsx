@@ -1,8 +1,13 @@
 // Composites layer — see EmptyState.tsx for the layer contract.
 //
-// Navigation is a controlled list: brand, items and the active id all arrive as
-// props. That is what lets the shell render ten desktop items, a collapsed rail,
-// or the four mobile tabs without three copies of the markup.
+// Navigation is a controlled list: brand, zones/items and the active id all
+// arrive as props. That is what lets the shell render eleven desktop entries in
+// two zones, a collapsed rail, or the four mobile tabs without three copies of
+// the markup.
+//
+// DESIGN.md §6: 运行 (runtime) and 治理 (governance). A zone can be read-only
+// for the current actor — admin sees 治理 read-only, viewer sees both — and the
+// zone heading carries a dashed 只读 tag; the tag is text, not only colour.
 //
 // Desktop widths are the DESIGN.md contract (248 / 76) rather than a heuristic;
 // the play() test asserts the resolved pixel width, because a broken width
@@ -11,11 +16,20 @@
 import { useId, type ReactNode } from "react";
 import { FiChevronsLeft, FiChevronsRight, FiMenu } from "react-icons/fi";
 import { cn } from "../../../lib/cn.ts";
+import { Tag } from "../../basics/Tag/Tag.tsx";
 
 export interface NavItem {
   id: string;
   label: string;
   icon: ReactNode;
+}
+
+export interface NavZone {
+  id: string;
+  label: string;
+  items: NavItem[];
+  /** True for admin's 治理 zone and for every zone a viewer sees. */
+  readOnly?: boolean;
 }
 
 export interface SideNavBrand {
@@ -27,27 +41,68 @@ export interface SideNavBrand {
 
 export interface SideNavProps {
   brand: SideNavBrand;
-  items: NavItem[];
+  /** Flat fallback used when `zones` is omitted (and by the mobile tabs). */
+  items?: NavItem[];
+  /** Two-zone desktop navigation; takes precedence over `items`. */
+  zones?: NavZone[];
   activeId?: string;
   onNavigate?: (id: string) => void;
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Optional block above the collapse control, e.g. a theme switch. */
   footer?: ReactNode;
+  /** Role capsule under the brand (business RoleBadge passed from the shell). */
+  roleBadge?: ReactNode;
   variant?: "desktop" | "mobile";
   /** The four bottom tabs. Defaults to the first three items plus "更多". */
   mobileItems?: NavItem[];
   className?: string;
 }
 
+interface NavItemButtonProps {
+  item: NavItem;
+  active: boolean;
+  collapsed: boolean;
+  onNavigate?: (id: string) => void;
+}
+
+function NavItemButton({ item, active, collapsed, onNavigate }: NavItemButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      title={collapsed ? item.label : undefined}
+      onClick={() => onNavigate?.(item.id)}
+      className={cn(
+        "relative flex h-10 w-full items-center rounded-sm transition-colors",
+        "focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary-6",
+        collapsed ? "justify-center px-0" : "gap-3 px-3",
+        active
+          ? "bg-neutral-bg-elevated text-neutral-text-primary"
+          : "text-neutral-text-secondary hover:bg-neutral-bg-elevated hover:text-neutral-text-primary",
+      )}
+    >
+      {active ? (
+        <span aria-hidden className="bg-primary-6 absolute left-0 h-5 w-[3px] rounded-r-full" />
+      ) : null}
+      <span aria-hidden className="inline-flex shrink-0 [&_svg]:size-4">
+        {item.icon}
+      </span>
+      <span className={cn("truncate font-sans text-sm", collapsed && "sr-only")}>{item.label}</span>
+    </button>
+  );
+}
+
 export function SideNav({
   brand,
-  items,
+  items = [],
+  zones,
   activeId,
   onNavigate,
   collapsed = false,
   onCollapsedChange,
   footer,
+  roleBadge,
   variant = "desktop",
   mobileItems,
   className,
@@ -96,6 +151,8 @@ export function SideNav({
     );
   }
 
+  const grouped = zones && zones.length > 0 ? zones : [{ id: "all", label: "", items }];
+
   return (
     <aside
       data-collapsed={collapsed || undefined}
@@ -135,44 +192,58 @@ export function SideNav({
         )}
       </div>
 
-      <nav id={navId} aria-label="主导航" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-        <ul className="flex flex-col gap-0.5">
-          {items.map((item) => {
-            const active = item.id === activeId;
+      {roleBadge ? (
+        <div
+          className={cn(
+            "border-neutral-divider flex shrink-0 border-b",
+            collapsed ? "justify-center px-1 py-2" : "px-md py-2",
+          )}
+        >
+          {collapsed ? <span className="sr-only">{roleBadge}</span> : roleBadge}
+        </div>
+      ) : null}
 
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  title={collapsed ? item.label : undefined}
-                  onClick={() => onNavigate?.(item.id)}
+      <nav id={navId} aria-label="主导航" className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {grouped.map((zone) => {
+          const headingId = `${navId}-${zone.id}`;
+          return (
+            <section
+              key={zone.id}
+              aria-labelledby={zone.label ? headingId : undefined}
+              className="flex flex-col gap-0.5 pb-2 last:pb-0"
+            >
+              {zone.label ? (
+                <p
+                  id={headingId}
                   className={cn(
-                    "relative flex h-10 w-full items-center rounded-sm transition-colors",
-                    "focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary-6",
-                    collapsed ? "justify-center px-0" : "gap-3 px-3",
-                    active
-                      ? "bg-neutral-bg-elevated text-neutral-text-primary"
-                      : "text-neutral-text-secondary hover:bg-neutral-bg-elevated hover:text-neutral-text-primary",
+                    "text-neutral-text-secondary flex items-center gap-1.5 px-3 pt-2 pb-1 font-sans text-xs",
+                    collapsed && "sr-only",
                   )}
                 >
-                  {active ? (
-                    <span
-                      aria-hidden
-                      className="bg-primary-6 absolute left-0 h-5 w-[3px] rounded-r-full"
-                    />
+                  {zone.label}
+                  {zone.readOnly ? (
+                    <Tag variant="readonly" size="sm">
+                      只读
+                    </Tag>
                   ) : null}
-                  <span aria-hidden className="inline-flex shrink-0 [&_svg]:size-4">
-                    {item.icon}
-                  </span>
-                  <span className={cn("truncate font-sans text-sm", collapsed && "sr-only")}>
-                    {item.label}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                </p>
+              ) : null}
+
+              <ul className="flex flex-col gap-0.5">
+                {zone.items.map((item) => (
+                  <li key={item.id}>
+                    <NavItemButton
+                      item={item}
+                      active={item.id === activeId}
+                      collapsed={collapsed}
+                      onNavigate={onNavigate}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </nav>
 
       <div className="border-neutral-border flex flex-col gap-1 border-t p-2">

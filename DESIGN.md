@@ -107,8 +107,8 @@ components:
       sizes: [md]
       states: [selected]
     Tag:
-      description: "状态标签；在线/下线/敏感/健康/降级/熔断。"
-      variants: [neutral, success, warning, danger, info, outline]
+      description: "状态标签；在线/下线/敏感/健康/降级/熔断；readonly 用于查看者/只读角色。"
+      variants: [neutral, success, warning, danger, info, outline, readonly]
       sizes: [sm, md]
       states: [default]
     Tooltip:
@@ -238,6 +238,12 @@ components:
       sizes: [md]
       states: [default]
       radius: "rounded.md"
+    ForbiddenState:
+      description: "403 无权限页/面板：图标 + 标题 + 解释 + 返回仪表盘；viewer 直访 /users 使用。"
+      variants: [page, panel]
+      sizes: [md]
+      states: [default]
+      radius: "rounded.md"
     Toast:
       description: "没有固定依附位置的反馈；成功/失败/信息。"
       variants: [success, error, info]
@@ -255,15 +261,15 @@ components:
       sizes: [md]
       states: [default]
     SideNav:
-      description: "品牌 + 10 个导航项 + 收起；桌面 248/76，移动 4 tab + 更多。"
-      variants: [expanded, collapsed]
+      description: "品牌 + 双区导航（运行 / 治理）+ 收起；桌面 248/76，移动 4 tab + 更多；按角色过滤入口。"
+      variants: [expanded, collapsed, two-zone]
       sizes: [md]
-      states: [active]
+      states: [active, readonly]
     PageShell:
-      description: "SideNav + 顶栏（标题 / 健康 chip / 刷新 / 用户菜单（邮箱 + admin_role）/ 退出）+ 滚动主区。"
+      description: "SideNav + 顶栏（标题 / 健康 chip / 刷新 / 用户菜单（邮箱 + admin_role）/ 退出）+ 只读横幅 + 滚动主区。"
       variants: [desktop, mobile]
       sizes: [md]
-      states: [default]
+      states: [default, readonly]
   business:
     ImpactBadge:
       description: "工具名后的影响徽章「◈ N 规则」；warn 变体带 ⚠。"
@@ -347,6 +353,30 @@ components:
       variants: [trend, failure, sensitive, p95]
       sizes: [md]
       states: [empty, loading]
+    RoleBadge:
+      description: "控制面角色标签：owner/admin/viewer/readonly；1px outline capsule，颜色 + 文本，不只靠颜色。"
+      variants: [owner, admin, viewer, readonly]
+      sizes: [sm, md]
+      states: [default]
+      radius: "rounded.full"
+    UserDirectory:
+      description: "Users 页的列表 + 详情：邮箱、控制面角色、数据面默认角色、类型、状态；owner 可写，admin 只读，viewer 无入口。"
+      variants: [owner, admin, readonly]
+      sizes: [md]
+      states: [loading, empty, error, selected]
+      radius: "rounded.md"
+    InviteUserDrawer:
+      description: "邀请用户抽屉：邮箱 + 控制面角色 + 数据面默认角色 + 类型；发送后列表即时更新。"
+      variants: [human, service]
+      sizes: [md, lg]
+      states: [idle, saving, error]
+      radius: "rounded.lg"
+    DemoAccountCard:
+      description: "登录页演示账号卡：test@example.com / test123456 + 填入；DEMO_MODE 控制显隐。"
+      variants: [login]
+      sizes: [md]
+      states: [enabled, disabled]
+      radius: "rounded.md"
 ---
 
 # MCP 网关 · Obsidian Glass (黑曜玻璃)
@@ -378,3 +408,14 @@ components:
 ## 5. Do's & Don'ts
 - **DO**：颜色一律引用 token；圆角/间距只用模度；危险动作写清影响与可恢复路径。
 - **DON'T**：不硬编码 hex；不把 secondary 当第二品牌色；不新增与既有语义重复的 token；不在单屏堆两个以上主操作。
+
+## 6. 权限改造增量（V1 · Glass Ledger）
+
+本次在 Obsidian Glass 上只增量更新以下部分；全量 token 见 §1，不重排。
+
+- **双区导航**：侧栏分「运行」（仪表盘 / 上游 / 工具 / Key / 审计）与「治理」（权限矩阵 / 用户 / 变更 / 报表 / 熔断 / 备份）。owner 两区全权；admin 运行区可写、治理区只读；viewer 两区只读，且不显示「用户」入口。
+- **Users 页**：390px 用户列表 + 弹性详情，64px 行高；邮箱等宽字体、超长截断 + Tooltip；owner 显示「邀请用户」与行操作，admin 隐藏邀请/编辑，viewer 直访走 403。邀请用右侧 Drawer（足不出户），发送后列表即时插入新用户。
+- **角色/只读 badge**：`RoleBadge` 的 owner/admin/viewer/readonly 四变体，1px outline capsule，9999px 圆角；`Tag.readonly` 使用 dashed 边框；颜色只做辅助，文本必须同时出现。
+- **403 / demo**：`ForbiddenState` 用错误色左线 + 锁图标 + 返回仪表盘；`DemoAccountCard` 仅在 `DEMO_MODE=true` 时出现在登录页，dashed 边框区分于正式登录卡。
+- **空/慢/错**：搜索无结果用 `EmptyState`（文案 + 清除筛选）；加载用 `Skeleton` 行；失败用 `ErrorBanner` + 重试，保留页面结构。
+- **亮暗两套**：V1 暗色为默认，亮色复用 §1 的 light token；角色/只读/403 的对比度均 ≥4.5:1，不引入第二套品牌色。

@@ -23,6 +23,15 @@ export const Info: Story = { args: { variant: "info", children: "信息" } };
 
 export const Outline: Story = { args: { variant: "outline", children: "禁用" } };
 
+export const Readonly: Story = {
+  args: { variant: "readonly", children: "只读" },
+  play: async ({ canvasElement }) => {
+    const tag = within(canvasElement).getByText("只读");
+    // AC-UI-2: readonly is a dashed outline, distinguishable from severity tags.
+    await expect(getComputedStyle(tag).borderStyle).toBe("dashed");
+  },
+};
+
 export const Small: Story = { args: { size: "sm", children: "12 项" } };
 
 export const AllVariants: Story = {
@@ -34,6 +43,7 @@ export const AllVariants: Story = {
       <Tag variant="danger">错误</Tag>
       <Tag variant="info">信息</Tag>
       <Tag variant="outline">禁用</Tag>
+      <Tag variant="readonly">只读</Tag>
       <Tag size="sm">12 项</Tag>
     </div>
   ),
@@ -41,7 +51,7 @@ export const AllVariants: Story = {
     const canvas = within(canvasElement);
 
     // Every state carries its own text; colour is never the only channel.
-    for (const label of ["默认", "正常", "注意", "错误", "信息", "禁用", "12 项"]) {
+    for (const label of ["默认", "正常", "注意", "错误", "信息", "禁用", "只读", "12 项"]) {
       await expect(canvas.getByText(label)).toBeVisible();
     }
   },

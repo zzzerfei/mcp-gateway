@@ -26,10 +26,21 @@ export class ApiRequestError extends Error {
 }
 
 let onUnauthorized: (() => void) | null = null;
+let onForbidden: (() => void) | null = null;
 
 /** Registered once by the app shell; tests can leave it unset. */
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
+}
+
+/**
+ * A 403 can mean the actor's role changed under them (the server re-reads it on
+ * every request). The shell registers a handler that refetches /auth/me, so the
+ * next render gates navigation and actions on the new role instead of leaving
+ * stale buttons that only fail again.
+ */
+export function setForbiddenHandler(handler: (() => void) | null): void {
+  onForbidden = handler;
 }
 
 function errorMessage(body: ApiError | null, status: number): string {
@@ -67,6 +78,9 @@ async function requestRaw(path: string, init?: RequestInit): Promise<Response> {
     // Login failures are 401 too, but they are a form-level error. Redirecting
     // here would reload the page the user is typing into.
     if (res.status === 401 && !path.startsWith("/auth/")) onUnauthorized?.();
+    // A 403 may be a role change; refresh the session so the UI stops offering
+    // an action the server has already refused twice.
+    if (res.status === 403 && !path.startsWith("/auth/")) onForbidden?.();
 
     throw new ApiRequestError(
       errorMessage(body, res.status),

@@ -1,3 +1,4 @@
+import { can, isAdminRole } from "@app/shared";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ToolsPage } from "../../pages/tools/index.tsx";
 
@@ -15,9 +16,12 @@ export const Route = createFileRoute("/_authenticated/tools")({
 function ToolsRoute() {
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const { session } = Route.useRouteContext();
+  const role = isAdminRole(session.adminRole) ? session.adminRole : "viewer";
 
   return (
     <ToolsPage
+      canWrite={can(role, "tools:write")}
       search={{
         q: search.q ?? "",
         upstream: search.upstream ?? "",

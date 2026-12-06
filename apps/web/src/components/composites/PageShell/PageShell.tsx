@@ -16,7 +16,7 @@ import { FiLogOut, FiRefreshCw } from "react-icons/fi";
 import { IconButton } from "../../basics/IconButton/IconButton.tsx";
 import { UserChip, type UserChipProps } from "../../basics/UserChip/UserChip.tsx";
 import { cn } from "../../../lib/cn.ts";
-import { SideNav, type NavItem, type SideNavBrand } from "../SideNav/SideNav.tsx";
+import { SideNav, type NavItem, type NavZone, type SideNavBrand } from "../SideNav/SideNav.tsx";
 
 export type PageShellVariant = "responsive" | "desktop" | "mobile";
 
@@ -24,7 +24,9 @@ export interface PageShellProps {
   /** Shown in the topbar as the current location; the page's PageHeader owns the h1. */
   title: string;
   brand: SideNavBrand;
-  navItems: NavItem[];
+  navItems?: NavItem[];
+  /** Two-zone desktop navigation (运行 / 治理); takes precedence over navItems. */
+  navZones?: NavZone[];
   activeNavId: string;
   onNavigate?: (id: string) => void;
   collapsed?: boolean;
@@ -33,6 +35,10 @@ export interface PageShellProps {
   health?: ReactNode;
   /** Rendered with UserChip, including the real admin_role. */
   user?: UserChipProps;
+  /** Role capsule for the sidebar (business RoleBadge arrives as a slot). */
+  roleBadge?: ReactNode;
+  /** Viewer mode: a persistent read-only strip under the topbar. */
+  readOnly?: boolean;
   onRefresh?: () => void;
   onLogout?: () => void;
   /** Extra topbar actions, e.g. a page-level mode switch. */
@@ -46,13 +52,16 @@ export interface PageShellProps {
 export function PageShell({
   title,
   brand,
-  navItems,
+  navItems = [],
+  navZones,
   activeNavId,
   onNavigate,
   collapsed = false,
   onCollapsedChange,
   health,
   user,
+  roleBadge,
+  readOnly = false,
   onRefresh,
   onLogout,
   actions,
@@ -86,10 +95,12 @@ export function PageShell({
           <SideNav
             brand={brand}
             items={navItems}
+            zones={navZones}
             activeId={activeNavId}
             onNavigate={onNavigate}
             collapsed={collapsed}
             onCollapsedChange={onCollapsedChange}
+            roleBadge={roleBadge}
           />
         </div>
       ) : null}
@@ -133,6 +144,20 @@ export function PageShell({
             </div>
           ) : null}
         </header>
+
+        {readOnly ? (
+          // A persistent mode strip, not a one-off toast: the viewer must be
+          // able to tell why every write control is missing on every page.
+          <div
+            role="status"
+            className="border-neutral-divider bg-neutral-bg-elevated flex shrink-0 items-center gap-2 border-b px-md py-1.5 sm:px-lg"
+          >
+            <span aria-hidden className="bg-status-info-6 size-1.5 rounded-full" />
+            <p className="text-neutral-text-secondary min-w-0 font-sans text-xs">
+              只读模式 · 当前账号可以浏览全部数据，不能执行任何写操作。
+            </p>
+          </div>
+        ) : null}
 
         <main
           id="main-content"
