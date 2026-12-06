@@ -8,87 +8,152 @@
 **四层，依赖只指向内部。**
 
 ```
-routes/         HTTP + OpenAPI 声明   ← 唯一知道状态码的一层
+routes/*.controller.ts        HTTP + Swagger + Guard 装配   ← 唯一知道状态码的一层
    ↓
-services/       业务规则               ← 禁止 import 任何 HTTP 类型
+auth/ · gateway/ · governance/  业务服务（Nest provider）    ← 禁止 import HTTP 类型
    ↓
-repositories/   唯一访问数据库的地方    ← 返回领域对象，不返回数据库行
+repositories/                 唯一访问数据库的地方            ← 返回领域对象，不返回数据库行
    ↓
-db/schema.ts    Drizzle 表定义         ← migration + 行类型同源
-schemas/        Zod 契约               ← 校验 + 类型 + OpenAPI 同源
+db/schema.ts                  Drizzle Postgres 表定义         ← migration + 行类型同源
+schemas/                      Zod DTO                        ← 校验 + 类型 + Swagger 同源
 ```
+
+**没有单独的 `services/` 目录。** 业务服务类按领域放在 `auth/`、`gateway/`、
+`governance/` 里，用 `@Injectable()` 注册进 `app.module.ts`。目录换了，约束没换：
+它们仍然不许 import `Request` / `Response` / 状态码 / Nest HTTP 异常，失败用
+`ServiceResult` 表达。
 
 两处"同源"是同一个原则在两端的应用：**一份定义派生出多个产物，就不会有两份手写的
 东西互相漂移**。前端是 Zod（校验/类型/文档），数据层是 Drizzle（migration/行类型）。
 
 借了整洁架构里真正值钱的那条约束（依赖倒置），但**没有**引入实体／值对象／聚合根
-那一整套形式 —— MCP 工具治理 这个规模撑不起，照抄出去只会变成"四层目录里五个三行文件"的
-过度设计。等业务真的复杂到需要，再引入不迟。
+那一整套形式 —— MCP 工具治理 这个规模撑不起，照抄出去只会变成"四层目录里五个三行文件"
+的过度设计。等业务真的复杂到需要，再引入不迟。
 
 ## 目录
 
 ```
 apps/api/
 ├── src/
-│   ├── index.ts                    app 装配 · defaultHook · /openapi.json · /docs
-│   ├── routes/
-│   │   ├── upstreams.ts                createRoute + handler
-│   │   ├── health.ts               GET /api/health（骨架，见下）
-│   │   └── test-support.ts         仅 E2E 挂载（见下）
-│   ├── services/
-│   │   ├── upstream-service.ts         业务规则 + ServiceResult
-│   │   └── health-service.ts
-│   ├── repositories/
-│   │   ├── upstream-repository.ts      Drizzle 查询，返回领域对象
-│   │   ├── activity-repository.ts
-│   │   ├── health-repository.ts    select 1
-│   │   └── test-support-repository.ts
+│   ├── main.ts                     bootstrap · 关默认 body parser · 全局 Zod 管道 · Swagger
+│   ├── app.module.ts               controllers / providers / 注入令牌装配
+│   ├── config.ts                   env 读取（production 强制 DATABASE_URL）
+│   ├── common/
+│   │   ├── errors.ts               ServiceResult / FailureReason / GatewayToolError
+│   │   ├── logger.ts               结构化 JSON 日志
+│   │   ├── safe-message.ts         对外错误文案
+│   │   └── event-loop.ts           事件循环 p50/p95/p99
 │   ├── db/
-│   │   └── schema.ts               Drizzle 表定义（**表结构的真源**）
-│   └── schemas/
-│       ├── upstream.ts                 Zod：一份定义产出四样东西
-│       └── health.ts
-├── drizzle.config.ts
-├── migrations/                     由 db:generate 从 schema.ts 生成
-│   ├── 0000_init.sql
-│   └── meta/                       drizzle-kit 的快照与 journal
-└── test/                           路由 · 契约 · 服务层
+│   │   ├── schema.ts               Postgres 表定义（**表结构的真源**）
+│   │   ├── database.module.ts      连接池 + Drizzle（DATABASE 注入令牌）
+│   │   └── migrate.ts              drizzle migrator（db:migrate 与容器启动共用）
+│   ├── domain.ts                   领域对象与 Caller
+│   ├── repositories/
+│   │   ├── identity-repository.ts  用户 / 邮箱验证码 / API Key
+│   │   ├── registry-repository.ts  角色规则 / 上游 / 工具快照与覆写 / 设置
+│   │   ├── audit-repository.ts     审计与报表聚合
+│   │   ├── governance-repository.ts 熔断事件 / 变更留痕
+│   │   ├── backup-repository.ts    备份历史
+│   │   └── health-repository.ts    select 1
+│   ├── schemas/
+│   │   ├── zod-dto.ts              createZodDto + ZodValidationPipe（Zod → Swagger 元数据）
+│   │   ├── auth.ts · keys.ts · admin.ts · audit.ts · backups.ts · breaker.ts · mcp.ts
+│   ├── auth/
+│   │   ├── auth.service.ts         验证码 / 密码登录 / JWT / 刷新 / 登出
+│   │   ├── apikey.service.ts       签发 / verify / 吊销 / 轮换
+│   │   ├── rbac.service.ts + rbac-core.ts  规则加载与通配符匹配
+│   │   ├── guards.ts               JwtGuard / ApiKeyGuard
+│   │   ├── decorators.ts           CurrentUser / CurrentCaller
+│   │   ├── crypto.ts               scrypt / AES-256-GCM / 哈希
+│   │   └── mailer.ts               SMTP 发信
+│   ├── gateway/
+│   │   ├── registry.service.ts     工具注册表（快照 + 覆写 + 版本）
+│   │   ├── upstream-manager.service.ts  HTTP 上游探活 / 退避 / 调用
+│   │   ├── router.service.ts       六步治理链
+│   │   └── ssrf.ts                 出站地址校验（DNS 解析后按 IP）
+│   ├── governance/
+│   │   ├── state.ts                GovernanceState 接口 + 进程内实现
+│   │   ├── tokens.ts               GOVERNANCE_STATE 注入令牌
+│   │   ├── ratelimit.service.ts · breaker.service.ts · metrics.service.ts
+│   │   ├── audit.service.ts        攒批写库 + JSONL 兜底 + 脱敏
+│   │   ├── audit-query.service.ts · statistics.service.ts
+│   │   ├── permission.service.ts   RBAC 矩阵 / 预览 / 回滚
+│   │   ├── change-log.service.ts · settings.service.ts
+│   │   └── backup.service.ts       pg_dump 手动备份
+│   ├── transport/
+│   │   ├── mcp.controller.ts       手写 JSON-RPC + SSE + 会话
+│   │   └── raw-body.ts             原始 body 读取（1 MB 上限）
+│   ├── routes/
+│   │   └── *.controller.ts         REST + Swagger 声明
+│   └── seed.ts                     幂等 seed
+├── drizzle.config.ts               只负责生成 migration
+├── migrations/                     由 db:generate 生成（含 meta/ 快照与 journal）
+├── scripts/mock-mcp-server.ts      mock HTTP MCP 上游（开发与 E2E）
+└── test/                           服务层 · 路由 / 契约 + 一次性 Postgres setup
 ```
 
 ## 每层的硬约束
 
 | 层 | 禁止 | 为什么 |
 | --- | --- | --- |
-| `routes/` | SQL、业务规则、手写校验 | schema 已在 handler 之前挡掉非法输入，handler 只会看到合法数据 |
-| `services/` | `Response` / 状态码 / Hono context | 这样它才能被 queue consumer、cron、RPC 复用 —— 那些场景没有 Request |
+| `routes/*.controller.ts` | SQL、业务规则、手写校验 | Zod 管道已在 handler 之前挡掉非法输入；Guard 处理鉴权；controller 只编排和映射结果 |
+| 业务服务（`auth/`、`gateway/`、`governance/`） | `Request` / `Response` / 状态码 / Nest HTTP 异常 / Express 类型 | 这样它才能被 MCP 传输、定时任务或别的一次性脚本复用 —— 那些场景没有 HTTP，也不该知道 401 还是 503 |
 | `repositories/` | HTTP 概念；导出数据库行类型 | 换库、改列名、加索引不外溢；"没找到"用 `null` 表达，不是 404 |
 | `db/schema.ts` | HTTP、业务规则 | 只描述表结构；它是 migration 和行类型的共同来源 |
-| `schemas/` | HTTP、SQL | 只描述数据 |
+| `schemas/` | HTTP、SQL | 只描述数据；`createZodDto` 额外把字段元数据喂给 Swagger |
+
+`GatewayToolError`（`common/errors.ts`）是**领域错误**，不是 HTTP 异常：它携带 MCP
+错误码（`RATE_LIMITED`、`UPSTREAM_DOWN`…），最终以 MCP `isError:true` 或控制器
+自己选择的状态码出现。业务服务抛它不违反上表；抛 `NotFoundException` 这类 Nest
+HTTP 异常才违反。
 
 ## services 为什么用结果联合而不是抛异常
 
 ```ts
-type ServiceResult<T> = { ok: true; value: T } | { ok: false; reason: "not_found" }
+type ServiceResult<T> = { ok: true; value: T } | { ok: false; reason: FailureReason };
+
+type FailureReason =
+  | "not_found" | "invalid" | "forbidden" | "conflict"
+  | "expired" | "rate_limited" | "unavailable";
 ```
 
-"没找到"是这个领域的**正常结果**，不是异常。编码进返回类型，路由就不可能忘记处理
-—— 编译器会检查。状态码的映射只发生在 routes 层，这是它唯一的职责。
+"没找到 / 无权限 / 冲突"是这个领域的**正常结果**，不是异常。编码进返回类型，
+controller 就不可能忘记处理 —— 编译器会检查。状态码的映射只发生在 controller 层，
+而且不同接口可以选择不同的映射方式：
 
-`test/upstream-service.test.ts` 是这套分层不是装饰品的证据：整个文件没有 Request、
-没有 Response、没有状态码。哪天 service 开始 import HTTP 类型，那个测试会直接编译不过。
+- `AuthController` 把登录失败映射成 **401**；
+- `BackupsController` 把 `unavailable` 映射成 **503**（`ServiceUnavailableException`）；
+- `PermissionController` / `SettingsController` 返回 **200 + `{ ok:false, reason }`**，
+  由前端统一展示。
 
-## 业务规则放哪：一个真实例子
+三种都合法，共同点是 **service 不知道 HTTP**。这就是分层不是装饰品的地方：
+`test/rbac-service.test.ts`、`test/governance-services.test.ts` 整个文件没有
+Request、Response、状态码；哪天某个 service 开始 import HTTP 类型，服务层测试会
+直接编译不过。
 
-"每次改动上游工具都要记进审计日志"是**业务规则**，不是 HTTP 的事也不是 SQL 的事。
-所以它在 `services/upstream-service.ts`：
+## 业务规则放哪：三个真实例子
 
-- `registerUpstream` 写入上游工具后追加一条 `created`
-- `updateUpstream` **先读旧状态**，因为"算 completed 还是 reopened"取决于变化本身，
-  单看 patch 判断不出来；只改标题不产生活动条目
-- `deleteUpstream` **先取标题再删**，因为活动条目要比那一行活得久
+**治理链的顺序**是业务不变量，所以它在 `gateway/router.service.ts`，不在 controller、
+也不在拦截器里：
 
-放在 services 的收益很具体：将来加一个 cron 批量归档上游工具，它复用同一个 service，
-审计日志自动就对；如果这段逻辑写在 route 里，cron 那条路径会静默地不记录。
+1. 注册表（工具不存在 = 不可见）
+2. RBAC（无权限不消耗令牌）
+3. 限流（被限流不污染熔断统计）
+4. 熔断（熔断态不排队）
+5. 并发槽（按上游上限）
+6. 转发 + 脱敏/审计/指标
+
+四条"不"就是顺序的理由。写成显式 `await` 而不是 Nest Interceptor，是因为顺序本身
+是安全与统计的不变量，不能靠装饰器执行顺序去猜。
+
+**权限预览与线上判定同源**：`governance/permission.service.ts` 的 `preview` 与
+`saveRules` 都调用 `rbac.computeWithRules`，`dryRun` 只算不写；回滚从
+`change_logs` 的 `before` 快照恢复，再走一遍同一个归一化函数。预览说会丢的权限，
+保存后就是会丢 —— 不是第二套过滤逻辑。
+
+**审计先脱敏再落库**：`governance/audit.service.ts` 在入队时脱敏，攒 100 条或每 2 秒
+批量写库；写失败追加 JSONL，进程重启时回放并删除。查的时候不再脱敏，所以数据库
+本身不会成为最大的 PII 泄漏点。
 
 ## 表结构：定义在哪、怎么改
 
@@ -96,106 +161,131 @@ type ServiceResult<T> = { ok: true; value: T } | { ok: false; reason: "not_found
 
 ```bash
 # 1. 改 src/db/schema.ts
-pnpm --filter @app/api db:generate       # 生成 migrations/NNNN_*.sql
-pnpm --filter @app/api db:migrate:local  # wrangler 应用到本地 D1
+pnpm --filter @app/api db:generate   # 生成 migrations/NNNN_*.sql
+pnpm db:migrate                      # Node + pg 把 migration 应用到 DATABASE_URL
 ```
 
-**分工**：drizzle-kit 只负责**生成** SQL，`wrangler d1 migrations apply` 负责**应用**。
-不用 `drizzle-kit push` —— 让 wrangler 保持唯一的应用者，测试与 E2E 里那套读
-`migrations/` 的路径就不用改，线上也仍然走 Cloudflare 自己的 migration 记账。
+**分工**：drizzle-kit 只负责**生成** SQL，`db/migrate.ts` 的 `runMigrations` 负责
+**应用**。开发、测试、生产走同一个应用函数，所以不会出现"本地能跑、线上漏了一条"。
+不用 `drizzle-kit push` —— 它绕过 migration 记账，回滚与审计都没有依据。
 
-### 为什么用 ORM 而不是裸 SQL
+生产容器启动时先迁移再起 Nest：
 
-原先是 `db.prepare("SELECT * FROM upstreams WHERE ...").bind(...)`。参数化查询本身没有
-注入风险，但有三个弱点，其中前两个是**静默**的：
+```
+node dist/db/migrate.js && exec node dist/main.js
+```
+
+这不是洁癖：`ToolRegistryService.onModuleInit` 会从 Postgres 读工具快照，空库会以
+`42P01` 直接退出，在空卷上 `docker compose up` 会变成重启循环。drizzle 在库里记录
+已应用的 migration，重复执行是幂等的。`migrations/meta/`（快照 + journal）必须入库 ——
+drizzle-kit 靠它算出下一次 diff。
+
+**migration 只做加法**（expand → migrate → contract，见
+[operations.md](./operations.md)）：删列、改名放到后续版本，否则代码回滚后旧版本会
+读到它不认识的表结构。drizzle 不生成 down migration。
+
+## 为什么用 ORM 而不是裸 SQL
+
+参数化查询本身没有注入风险，但字符串 SQL 有三个弱点，其中前两个是**静默**的：
 
 1. SQL 字符串没有类型检查，表名列名写错要到运行时才炸
-2. 行类型（`UpstreamRow`）是手写的，和 `.sql` 靠人保持一致 —— 改了列名忘了改类型，
-   TS 编译照样通过
-3. `updateUpstream` 需要拼动态 SQL（`SET ${sets.join(", ")}`），是"后来有人把用户输入
-   拼进去"的经典起点
+2. 行类型是手写的，和 `.sql` 靠人保持一致 —— 改了列名忘了改类型，TS 编译照样通过
+3. 动态更新需要拼 `SET ${sets.join(", ")}`，是"后来有人把用户输入拼进去"的经典起点
 
-现在这三个都消失了：行类型由 `$inferSelect` 推导，改列名会在**所有引用处**编译报错
-（实测：改一个列名产生 3 处 error），部分更新由对象字面量表达而不是字符串拼接。
+现在这三个都消失了：行类型由 `$inferSelect` 推导，改列名会在**所有引用处**编译报错；
+部分更新由对象字面量表达而不是字符串拼接。代价是多一层抽象和一个依赖；复杂查询偶尔
+要用 `sql\`\`` 逃生，那是可以接受的出口。
 
-代价是多一层抽象和一个依赖；复杂查询偶尔要用 `sql\`\`` 逃生，那是可以接受的出口。
+## 数据建模的几个决定
 
-## 数据建模的两个决定
+**时间统一用 epoch 毫秒 BIGINT**（`bigint(name, { mode: "number" })`）。Postgres 的
+`INTEGER` 是 32 位，装不下毫秒时间戳（当前约 1.79e12）；用 BIGINT 保留 epoch-ms
+语义，从 Postgres 到浏览器之间没有任何一处需要解析或重新解释时区。
 
-**`audit_log.tool_name` 是反范式的快照**，不是外键 join。活动条目是**历史**：
-上游工具改名或删除之后，"当时叫什么"才是让这条记录可读的信息，join 会篡改历史。
-同理 `upstream_id` 刻意不设外键约束 —— 上游工具删了，记录要留下。
+**布尔在表里是 INTEGER 0/1**，由 repository 负责 `0/1 ↔ boolean` 的转换，
+所以这个表示形态不会逃出 repository 层。
 
-**时间统一用 epoch 毫秒 INTEGER**（`mode: "number"`），不用 SQLite 的 TEXT datetime，
-也不让 Drizzle 水合成 `Date`。因为 `@app/shared` 的线上格式是 `number`，
-存成 ms 意味着从 D1 到浏览器之间没有任何一处需要解析或重新解释时区。
+**`audit_logs` 是反范式的快照**：`user_name`、`team`、`tool`、`upstream` 是历史值，
+不是外键 join。用户改名、工具下线之后，"当时叫什么"才是让这条记录可读的信息；
+`audit_logs` 也没有更新/删除的业务路径，它是 append-only。
 
-**布尔用 `mode: "boolean"`**：SQLite 没有布尔类型，Drizzle 在读写两个方向上做
-0/1 ↔ true/false 转换，所以 0/1 这个表示形态不会逃出 repository 层。
+**工具快照与管理员覆写分表**：`tools_snapshot` 在刷新上游时被整体覆盖，
+`tool_overrides` 独立存放，所以一次 refresh 不会销毁管理员改过的描述、启用状态与限流值。
 
-## 路由顺序有一处坑
-
-`/upstreams/activity` **必须注册在 `/upstreams/{id}` 之前**，否则 "activity" 会被当成 id
-捕获，然后被 id schema 的 `t_` 前缀规则拒成 400 —— 一个很难看出根因的报错。
-`test/upstreams.test.ts` 里有一条测试专门钉住这个顺序。
+**API Key 只存哈希与前缀**：明文只在签发时返回一次；列表、审计、日志里都拿不到。
+控制面角色在 `users.admin_role`，数据面角色在 Key 的 `tool_role` —— 管理员不会
+因为登录后台就自动拿到所有工具。
 
 ## API 文档 = 可执行契约
 
 后端没有 Storybook 那样的视觉画廊，因为接口不是视觉的。它的对应物是**可执行契约**：
 
-- `schemas/` 里一份 Zod schema 同时产出**运行时校验、TS 类型、OpenAPI spec、交互式文档**
+- `schemas/` 里一份 Zod schema 通过 `createZodDto` 同时产出**运行时校验、TS 类型、
+  Swagger DTO 元数据**；`ZodValidationPipe` 在全局执行
 - `/openapi.json` —— 机器可读契约，可用于客户端 codegen
-- `/docs` —— Scalar 交互式控制台，能读能试（等价于 Storybook 之于组件）
+- `/docs` —— Swagger UI 交互式控制台，能读能试（等价于 Storybook 之于组件）
 
-**关键在于它不会腐烂**：文档是从做校验的那份 schema 生成的，所以它描述的行为
-必然就是真实行为。`test/openapi.test.ts` 直接对文档做断言 —— 有人加了没 schema 的
-路由、或改了字段名，测试就红。
+**关键在于它不会腐烂**：文档由做校验的那份 schema 派生，所以它描述的行为必然就是
+真实行为。路由测试会请求 `/openapi.json` 并断言文档可用；接口响应的形状仍由路由
+测试直接断言，Swagger 只是同一份 DTO 的另一个产物。
 
-用 `app.doc31()` 而不是 `app.doc()`，原因见 [gotchas.md](./gotchas.md)。
+校验失败统一返回 **400 + `{ error, fields }`**（`ZodValidationPipe`），所以客户端
+只需处理一种字段错误格式；`packages/shared` 的 `ApiError` 是这层的类型契约。
 
-## 校验规则同源
+## 鉴权：两条通道，互不复活
 
-标题规则写在 `@app/shared`，浏览器和 Worker 执行同一条。收益很实际：空标题在前端
-就被拦住不必往返，而后端仍然独立校验，不信任客户端。
+- **控制面 `/api/*`**：邮箱验证码或密码登录，JWT 放在 **httpOnly Cookie**
+  （`mgw_jwt` + `mgw_refresh`），由 `JwtGuard` 校验。首次登录 `mustChangePassword`
+  为真时，除改密/登出/`me` 外的管理接口返回 412。
+- **数据面 `/mcp`**：Bearer API Key，MCP controller 调 `ApiKeyService.verify` 校验。
 
-schema 层统一返回 **400 + `{ error, fields }`**（`index.ts` 的 `defaultHook`），
-所以客户端只需处理一种错误格式。
+两条通道的校验互不读取对方的凭据：API Key 进不了 `/api/*`，JWT 进不了 `/mcp`。
+Guard 属于 HTTP 层，可以抛 Nest 异常；业务服务不行。
 
-## 测试专用路由
+## MCP 传输
 
-`routes/test-support.ts` 提供 `POST /api/test/reset` 清空所有表，**只在
-`E2E_SUPPORT === "1"` 时可达**。
+`transport/mcp.controller.ts` 是手写的 JSON-RPC 端点，**不是** REST DTO：
 
-为什么需要它：E2E 每个 spec 要从空库开始，但走公开 API 逐个删上游工具**清不掉审计日志**
-（那是设计如此，它是历史）—— 于是审计日志跨 spec 累积，断言开始命中多个元素。
-这个问题就是这么被发现的。
+- `POST /mcp`：`initialize` / `tools/list` / `tools/call` / `ping`；会话固定
+  `Mcp-Session-Id`，caller 在 initialize 时锁定，换 Key 不会切换身份。
+- `GET /mcp`：SSE 长连接，25 秒心跳；`notifications/tools/list_changed` 通过它广播。
+- `DELETE /mcp`：结束会话。
+- 原始 body：`main.ts` 关闭 Nest 默认 body parser，`/api` 单独挂 `express.json()`，
+  `/mcp` 用 `readRawBody` 以 1 MB 上限读取。否则 JSON-RPC 流会被提前消费。
+- Origin/Host 校验：Origin 只接受 `PUBLIC_ORIGIN` 与 `ALLOWED_ORIGINS`；Host 另外
+  允许本机回环地址。用于防止 DNS rebinding。
 
-为什么做成路由而不是让测试直连 D1：直连会让测试耦合到表结构，并绕过整个分层。
-走路由则和其他请求同一条路径，且数据库访问仍然只在 repository 里。
+会话、限流桶、熔断状态、并发槽都在 `GovernanceState` 后面。一期是进程内 Map，
+所以 compose 固定单副本；多实例需要 Redis 实现（见
+[architecture.md](./architecture.md) 的「单实例前提」）。
 
-开关用 wrangler var 而不是嗅探环境变量 —— 线上暴露什么由**被 review 的配置**决定。
-只有 `wrangler.jsonc`（本地与测试）带这个 var；`wrangler.staging.jsonc` /
-`wrangler.production.jsonc` 不带，该路由就 404。`test/test-support.test.ts` 读这两份
-部署配置的 vars 跑一遍，任何一份加上 `E2E_SUPPORT` 测试就红。
+## 健康检查与指标
 
-清哪些表**不手写**：repository 从 `db/schema.ts` 里自动收集所有表，倒序删（后声明的子表先删），
-批里先 `PRAGMA defer_foreign_keys = on`，所以加了新表、加了外键都不用回来改它。
-前提是**所有表都声明在 `db/schema.ts` 里**（这本来就是真源规则）。
+- `GET /api/health`：数据库能 `select 1` 时 200 `{ ok: true, db: "ok" }`，不能时
+  503 `{ ok: false, db: "error" }`。不鉴权 —— uptime 探针没有凭据，响应里也没有
+  可泄漏的东西。它是 compose healthcheck 与 E2E 栈的就绪探针。
+- `GET /api/metrics`：uptime、事件循环 p50/p95/p99、活跃会话数。QPS 与错误率看不出
+  "事件循环卡住"，这个能。
 
-## 健康检查
+## 测试接缝
 
-`GET /api/health` 是骨架的一部分（实例化后保留）：D1 能查询时 200 `{ ok: true, db: "ok" }`，
-不能时 503 `{ ok: false, db: "error" }`。四层照常分：route 只映射状态码，service 定义
-"健康 = 数据库应答"，repository 做 `select 1`。不鉴权 —— uptime 探针没有凭据，响应里也
-没有可泄漏的东西。它是 E2E 栈的就绪探针，也是 [operations.md](./operations.md)
-发布后观察清单的第一项。以后加了别的关键依赖（队列、R2），在 schema 里加字段，不改 `db` 的含义。
+- **服务层（③）**：`test/*-service.test.ts` 用 Nest `TestingModule` 实例化某个业务
+  provider，依赖用假对象注入。不经过 HTTP，测试体也不连数据库 —— 测的是纯业务规则
+  （global setup 仍会起一次性库，因为同一次 `vitest run` 里的路由测试要用）。
+- **路由 / 契约（④）**：`test/*-api.test.ts` 用 `createTestApp`（真实 `AppModule`）
+  + Supertest 打真实 HTTP 路径；全局 setup 用 `initdb`/`pg_ctl` 起一次性 Postgres、
+  跑 migration、seed 一次。没有 mock 数据库，也没有共享开发库。
+
+跑法与节奏见 [testing.md](./testing.md) 与 `tdd` skill。
 
 ## 加一个接口的顺序
 
-1. `@app/shared` 加线上类型（前后端都需要才加）
-2. `db/schema.ts` 改表结构，然后 `pnpm --filter @app/api db:generate` 生成 migration
-3. `schemas/` 定 Zod 契约
-4. `repositories/` 用 Drizzle 写查询，返回领域对象
-5. `services/` 写业务规则，返回 `ServiceResult`
-6. `routes/` 用 `createRoute` 声明，映射状态码
-7. `test/` 补路由测试 + 契约断言；有业务规则就补服务层测试
+1. `@app/shared` 加线上类型（**前后端都需要才加**；只有后端用的领域对象放
+   `src/domain.ts`）
+2. `db/schema.ts` 改表结构 → `pnpm --filter @app/api db:generate`；本地 `pnpm db:migrate`
+3. `schemas/` 定 Zod schema 与 DTO（校验 + 类型 + Swagger 一次完成）
+4. `repositories/` 用 Drizzle 写查询，返回 `domain.ts` 的对象；"没找到"返回 `null`
+5. 业务服务放所属领域目录，写规则并返回 `ServiceResult`
+6. `routes/*.controller.ts` 加 decorator / Guard / Swagger 声明，决定 `ServiceResult`
+   怎么映射成响应
+7. `test/` 补服务层测试（有业务规则时）+ 路由测试；改了契约就断言 `/openapi.json`

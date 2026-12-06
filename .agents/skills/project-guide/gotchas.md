@@ -5,8 +5,8 @@
 这里每一条都满足同一个准入标准：**上游文档和实际不一致，或者只看文档不会知道**。
 纯粹能从官方文档查到的用法不写在这里 —— 那是噪音。
 
-**升级依赖前先扫一遍这一页**，尤其是同时升 Storybook / Vitest / vitest-pool-workers
-的时候：这三者的 API 在最近的版本里都动过。
+**升级依赖前先扫一遍这一页**，尤其是同时升 Storybook / Vitest / NestJS / Drizzle
+的时候：这几个的 API 在最近的版本里都动过。
 
 ## Storybook
 
@@ -39,51 +39,88 @@
 
 - **Vitest 4 的 `browser.provider` 收工厂函数**，不再收字符串：
   `provider: playwright()`，从 `@vitest/browser-playwright` 导入。
+- **Vitest 4 的位置参数是文件名子串，不是 glob。** `vitest run 'test/**/*-service.test.ts'`
+  匹配不到文件；`apps/api` 的 `test:service` / `test:api` 因此写成显式文件列表。
+  新增测试文件时要同步改 `apps/api/package.json` 的脚本。
 
-## Cloudflare Workers
+## NestJS + Express
 
-- **`wrangler types` 已取代 `@cloudflare/workers-types`**，它从 `wrangler.jsonc` 生成
-  全局 `Env` 和运行时类型。不要手写 `Env` 接口 —— 改了 binding 就会不同步。
-  本项目把 `wrangler types` 挂进了 `typecheck` 前置，避免类型陈旧。
-- **`@cloudflare/vitest-pool-workers` 0.21 换了 API**：`defineWorkersConfig` 和
-  `./config` 子路径都没了，改成 Vite 插件 `cloudflareTest()`；`singleWorker` 选项移除；
-  `ProvidedEnv` 接口也没了，测试专用 binding 要增广 `Cloudflare.Env` 命名空间。
-  网上和第三方博客里大量仍在用 `defineWorkersConfig` 的例子，全部失效。
-- **`compatibility_date` 升到 2026-08-04 及以后时，必须删掉 `nodejs_compat`** ——
-  那之后它成了冗余项，workerd 会直接拒绝启动。本项目停在 `2026-08-01`，所以仍保留该 flag；
-  哪天你调这个日期，记得同时删 flag（`wrangler.jsonc` 里那一行上方也写了提醒）。
+- **`tsx` / esbuild 不生成 decorator metadata。** Nest 靠
+  `Reflect.getMetadata("design:paramtypes")` 解析构造函数依赖；用 `tsx src/main.ts`
+  启动会报 `UndefinedDependencyException`（表现为一串 "Nest encountered an undefined
+  dependency"）。API 必须走 **tsc 编译后的产物**：
+  `pnpm --filter @app/api build` 然后 `node dist/main.js`（Docker 与 E2E 都这么做）。
+  `apps/api` 的 `dev` 脚本仍是 `tsx watch`，在改成 tsc watch / 其它带 metadata 的
+  方案前不能用于 Nest。
 
-## Hono + Zod + OpenAPI
+- **DI 类的 import 不能变成 `import type`。** 一旦 `import type { AuthService }`，
+  运行时构造函数参数是 `undefined`，Nest 同样报依赖无法解析。Biome 的
+  `style.useImportType` 与 `organizeImports` 必须保持关闭（`biome.json` 已这么配）；
+  打开后 `lint:fix` 会自动把这类 import 改坏。
 
-- **`@hono/zod-openapi@1.x` 要求 Zod 4**（peer 写的是 `zod: ^4.0.0`），不是 Zod 3。
-  Zod 4 已是 `zod` 包的默认导出，不需要 `zod/v4` 子路径。
-  注意它的 README **没写**这条 Zod 大版本要求 —— 跟着 README 在 Zod 3 项目里装会直接失败。
-- **`z` 要从 `@hono/zod-openapi` 导入**（它重新导出并挂上了 `.openapi()`），不是从 `zod`。
-- **`app.doc()` 会输出 OpenAPI 3.0 的 schema 语法，即使你传了 `openapi: "3.1.0"`。**
-  可空字段会变成 `nullable: true` —— 那是 3.1 已经删除的关键字，正确写法是
-  `type: ["integer", "null"]`。结果是文档版本号写着 3.1 但语义是 3.0，codegen 会把
-  可空字段当成非空。**用 `app.doc31()`**，它走 3.1 生成器。
-  `test/openapi.test.ts` 里有一条断言专门守这个。
-- **Scalar 的导出名是 `Scalar`**；旧例子里的 `apiReference` 已标记 `@deprecated`。
-- **Hono 取 ≥ 4.12.34**：该版本修了两个安全问题（`hono/jsx` 的 `memo()` 在 SSR 时
-  跨请求泄漏输出、`hono/cors` 的 ReDoS）。本项目锁 `^4.13.1`。
-- **Hono app 本身就是 fetch handler**，所以 `app.fetch(request, env)` 直接能在
-  Workers vitest pool 里跑，不需要额外适配。
+- **body parser 必须在全局关闭。** `main.ts` 用 `bodyParser: false` 创建 Nest，然后
+  只给 `/api` 挂 `express.json()`；`/mcp` 用 `readRawBody` 自己读原始字节（1 MB 上限）。
+  给整个 app 挂 JSON parser 会把 JSON-RPC 流提前消费，MCP 收到的就是空 body。
 
-## Drizzle
+- **Nest 的 `onModuleDestroy` 只在 `enableShutdownHooks()` 或显式 `app.close()` 时执行。**
+  生产 `main.ts` 已开启；测试里 `createTestApp` 必须 `await app.close()`，否则审计
+  flush 与上游探活的定时器会留在进程里。定时器本身也都 `unref()` 了，这一条是双保险。
 
-- **Drizzle 只负责生成 migration，wrangler 负责应用。** 不用 `drizzle-kit push` ——
-  保持 wrangler 是唯一的应用者，测试与 E2E 里读 `migrations/` 的路径才不用改。
+- **进程内状态意味着单实例。** 会话 / 令牌桶 / 熔断 / 并发槽在
+  `InMemoryGovernanceState`，上游失败计数在 `UpstreamManagerService` 的 Map 里。
+  compose 固定一个 `api` 副本；扩多实例前先实现 `GovernanceState` 的 Redis 版本，
+  否则 `/mcp` 会话查不到、限流各算各的。
+
+## Drizzle + Postgres
+
+- **Drizzle 只负责生成 migration，`db/migrate.ts` 负责应用。** 不用 `drizzle-kit push`：
+  它绕过 migration 记账。开发、测试、生产都走同一个 `runMigrations`。
 - **`migrations/meta/`（快照 + journal）必须入库**，drizzle-kit 靠它算出下一次的 diff。
   把它 gitignore 掉，下次 `db:generate` 会重新生成全量建表。
+- **容器启动必须先迁移再起 Nest。** compose 的 api 命令是
+  `node dist/db/migrate.js && exec node dist/main.js`。`ToolRegistryService` 在
+  `onModuleInit` 读工具快照，空库会以 `42P01` 退出，空卷上直接 `up` 会变成重启循环。
+  想在旧容器停止前先迁移，用一次性新镜像：
+  `docker compose run --rm api node dist/db/migrate.js`；不要用 `exec` —— 那跑的是
+  旧容器里的旧 migration。
+- **时间列用 `bigint`，不是 `integer`。** Postgres `INTEGER` 是 32 位，装不下毫秒
+  时间戳（当前约 1.79e12）。schema 里统一
+  `bigint("...", { mode: "number" })`，保留 epoch-ms 语义。
+- **构建产物里的入口脚本要能直接跑。** `db:migrate` / `db:seed` 在开发时走 `tsx`，
+  生产时走 `node dist/db/migrate.js` / `node dist/seed.js`。两个文件都有 direct-run
+  判断；漏掉判断的后果是**文档里的生产命令静默变成 no-op**（函数在，但没人调用）。
+  seed 的判断要同时匹配 `seed.ts` 与 `seed.js`，因为编译后字面量是 `.js`。
+
+## 反向代理与备份
+
+- **`/mcp` 的反代配置与 REST 不同。** 必须 `proxy_buffering off`、`gzip off`、
+  `proxy_read_timeout` 拉到小时级，并把 upstream 连接设为 HTTP/1.1 且清空
+  `Connection` 头。否则 SSE 心跳与 `notifications/tools/list_changed` 会被缓冲到
+  连接超时，表现为"工具调用好好的，但浏览器收不到通知"。
+- **API 镜像必须带 `pg_dump`。** Backups 页会真的执行
+  `pg_dump --format=custom`；runtime 阶段要装 `postgresql-client`。
+- **`BACKUP_DIR` 必须挂载卷，且卷的属主是运行用户。** Dockerfile 预建
+  `/data/backups` 并 `chown node:node`；漏掉只会让每次手动备份记一条 `failed`
+  （错误详情只在服务日志里，表里没有 error 列），历史里看不出原因。
 
 ## 本地开发与 E2E
 
 - **Vite 默认绑到 `localhost`，在这台机器上解析为 IPv6 `::1`。** 而就绪探测和
   Playwright 的 baseURL 用的是 `127.0.0.1` —— 结果是服务起来了、但所有请求被拒，
   表现为 boot 静默挂住。`tests/e2e/boot.ts` 里显式 `--host 127.0.0.1`。
-- **走公开 API 逐个删上游工具清不掉审计日志**（那是设计如此，它是历史），于是审计日志跨 spec
-  累积，断言开始命中多个元素。所以有 `POST /api/test/reset`。
+- **E2E 用 `vite preview`，不是 dev server。** dev 的依赖优化器首次启动会删除一个
+  500+ 文件的临时目录，本机的 safe-delete 守卫会拦下它；preview 没有这个步骤。
+  `apps/web/vite.config.ts` 里为此保留了 `E2E_BUILD` / `emptyOutDir: false`。
+  不要为了"更接近开发"把 boot 改回 dev server。
+- **端口被占时换 slot，不要去 kill 占用端口的进程。** `E2E_SLOT=<n>` 用 worker
+  `8840+n*10`、vite `6183+n*10`、mock `8848+n*10`；三个端口也都能用
+  `E2E_WORKER_PORT` / `E2E_VITE_PORT` / `E2E_MOCK_PORT` 单独覆盖。你分不出占用者
+  是哪个 worktree / 会话的进程，kill 下去就是打断别人的活。
+- **seed 只在 `test/global-setup.ts` 跑一次。** 每个 API 测试文件各自 seed 会并发
+  delete+insert 角色规则，产生重复规则，导致单独跑 `test:api` 时断言失败。B2 踩过。
+- **pnpm 10 默认不执行依赖的 install 脚本。** 需要下载/放置平台二进制的依赖必须列在
+  `pnpm-workspace.yaml` 的 `onlyBuiltDependencies`（当前 `esbuild` 需要，tsx 与 Vite
+  都靠它）。白名单里多余的条目可以清理，但不要动 `esbuild`。
 
 ## 主题与 FOUC
 
@@ -108,6 +145,10 @@
   会把整列撑开，`overflow: hidden` 永远轮不到触发。
   **失败形态不是报错，是整个页面被静默撑宽出横向滚动条**，而且只在内容够长时才出现，
   短假数据完全看不出来。截断链路上的每一层容器都要给 `min-w-0`，漏一层就前功尽弃。
+- **`DESIGN.md` 的 `--spacing-sm/md/lg/xl` 会遮蔽 Tailwind 的 `max-w-*` 命名尺寸。**
+  Tailwind 4 解析 `max-w-md` 时按 `--max-width` → `--spacing` → `--container` 回退，
+  于是 `max-w-lg` 解析成 24px 而不是 32rem。需要固定宽度时写显式 rem：
+  `max-w-[28rem]`。`Modal` / `Drawer` 的 `SIZES` 就是这么写的。
 
 ## 动画 / Radix
 
@@ -115,6 +156,8 @@
   shadcn 的源码是 `import { Dialog as DialogPrimitive } from "radix-ui"`，
   但网上绝大多数示例还停在分包写法。
 - **Drawer 不是 Radix** —— Radix 没有 drawer 原语，shadcn 用的是 `vaul`。
+  本项目用 Radix Dialog 自己包了侧滑面板（只需要焦点陷阱 / Esc / 滚动锁定），
+  没有引 `vaul`。
 - **`motion/react-m` 本身就是 `m` 命名空间**：`import * as m from "motion/react-m"`。
   写成 `import { m } from "motion/react-m"` 会构建失败；`LazyMotion` 要从
   `motion/react` 导入。
@@ -141,7 +184,7 @@
   别让测试去猜文本。审计日志的 `data-action` 就是这么来的：工具名本身可能含有
   「删除」二字，靠文本分不出「删除了某条」和「新建了一条名叫会被删除的」。
 - **乐观更新会让列表在 E2E 里瞬时出现「双份」行。** 服务端确认的那条已经到了，
-  而 `AnimatePresence` 还attach着乐观的那条，行数走 1→2→1。实测这个窗口约 130ms，
+  而 `AnimatePresence` 还 attach 着乐观的那条，行数走 1→2→1。实测这个窗口约 130ms，
   且在首帧后约 250ms 才打开 —— 所以**一次性的计数断言会在窗口打开之前就通过**，
   测试是绿的，缺陷仍在。要断言计数在一段区间内**保持稳定**，而不是取某一瞬间的值。
   `networkidle` 在这里帮不上忙：它等的是网络，而这段重叠发生在渲染侧。

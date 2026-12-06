@@ -70,7 +70,7 @@
 | | 前端 | 后端 |
 | --- | --- | --- |
 | 真源 | **`DESIGN.md`** | `db/schema.ts` + Zod schema |
-| 门面 | Storybook `:6006` | Scalar `/docs` |
+| 门面 | Storybook `:6006` | Swagger UI `/docs` |
 | 为什么不腐烂 | 组件的 token 与清单都来自它 | 文档由做校验的那份 schema 生成 |
 
 `DESIGN.md` 的 YAML front matter 里是语义化 token（colors / typography / spacing /
@@ -217,7 +217,7 @@ Engineer 在自己的上下文里按 spec 的「涉及层与路径」**选择性
 同一个上下文里看得见，不需要编排层去排。
 
 `tdd` 定义红→绿循环，并写明本仓库五层接缝各自的跑法与节奏（单元最快，
-story 交互约 30s 可当内循环，服务层与路由/契约跑真实 D1，e2e:bot 与主流程回归起全栈
+story 交互约 30s 可当内循环，服务层与路由/契约用一次性真实 Postgres，e2e:bot 与主流程回归起全栈
 只在切片末尾跑）。
 
 **硬规则**：如果 Engineer 发现已确认的接缝选错了，**停下来告诉用户** ——
@@ -264,9 +264,10 @@ feature 分支和它的 worktree **要留到发布之后再删** —— producti
 ### 发布之后：观察与恢复
 
 发布不是终点。[operations.md](./operations.md) 是发布后的 runbook：15 分钟观察清单
-（`/api/health`、`wrangler tail --status error`、关键流程）、怎么让 AI 查线上日志、
-修复还是回滚的判断，以及三根恢复杠杆（`wrangler rollback` 回代码 → `git revert`
-让分支跟上 → D1 Time Travel 回数据）。**回滚、恢复、生产发布是对外动作：agent 提议，人批准。**
+（`/healthz`、`docker compose logs --since 15m api`、关键流程）、怎么让 AI 查线上日志、
+修复还是回滚的判断，以及三根恢复杠杆（`git revert` + 重新构建回代码 →
+`pg_restore` 最近一次手动备份回数据 → PITR 未配置）。**回滚、恢复、生产发布是对外
+动作：agent 提议，人批准。**
 
 ## 为什么画布是必选项
 
