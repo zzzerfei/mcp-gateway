@@ -16,6 +16,8 @@ export interface AppConfig {
   smtpPassword: string;
   smtpFrom: string;
   testModeEmailCode: boolean;
+  /** Seeds the public read-only demo account and exposes its login hint. */
+  demoMode: boolean;
   maxSessions: number;
   sessionIdleTimeoutS: number;
   /** Where manual pg_dump files are written; must be a mounted volume in prod. */
@@ -53,6 +55,7 @@ export function loadConfig(): AppConfig {
     smtpPassword: process.env.SMTP_PASSWORD ?? "",
     smtpFrom: process.env.SMTP_FROM ?? "noreply@example.com",
     testModeEmailCode: process.env.EMAIL_CODE_TEST_MODE === "1",
+    demoMode: process.env.DEMO_MODE === "1" || process.env.DEMO_MODE === "true",
     maxSessions: intEnv("MGW_MAX_SESSIONS", 5000),
     sessionIdleTimeoutS: intEnv("MGW_SESSION_IDLE_TIMEOUT_S", 3600),
     backupDir: process.env.BACKUP_DIR ?? "backups",

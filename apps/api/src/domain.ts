@@ -1,5 +1,7 @@
 // Domain objects returned by repositories. Database row types never escape the
 // repository layer, so a renamed column cannot leak into a service.
+export type UserKind = "human" | "service";
+
 export interface DomainUser {
   id: number;
   email: string;
@@ -7,6 +9,21 @@ export interface DomainUser {
   mustChangePassword: boolean;
   adminRole: string;
   toolRole: string;
+  kind: UserKind;
+  isDemo: boolean;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Control-plane user list row. Never carries a password hash. */
+export interface UserListItem {
+  id: number;
+  email: string;
+  adminRole: string;
+  toolRole: string;
+  kind: UserKind;
+  isDemo: boolean;
   status: string;
   createdAt: number;
   updatedAt: number;

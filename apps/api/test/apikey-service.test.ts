@@ -18,6 +18,8 @@ const ownerUser: DomainUser = {
   mustChangePassword: false,
   adminRole: "owner",
   toolRole: "admin",
+  kind: "human",
+  isDemo: false,
   status: "active",
   createdAt: 1,
   updatedAt: 1,

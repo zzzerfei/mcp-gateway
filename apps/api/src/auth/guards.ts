@@ -58,6 +58,8 @@ export class JwtGuard implements CanActivate {
       adminRole: user.adminRole,
       toolRole: user.toolRole,
       mustChangePassword: user.mustChangePassword,
+      accountKind: user.kind,
+      isDemo: user.isDemo,
       kind: "access",
     };
     // The bootstrap owner must set a real password before using the console.

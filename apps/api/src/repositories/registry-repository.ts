@@ -70,6 +70,26 @@ export class RegistryRepository {
     return Boolean(row);
   }
 
+  async roleByName(name: string): Promise<RoleRecord | null> {
+    const [row] = await this.db.select().from(roles).where(eq(roles.name, name)).limit(1);
+    return row ? toRole(row) : null;
+  }
+
+  async createRole(name: string, description: string): Promise<RoleRecord> {
+    const [row] = await this.db
+      .insert(roles)
+      .values({ name, description, isBuiltin: 0, createdAt: Date.now() })
+      .returning();
+    return toRole(row);
+  }
+
+  async deleteRole(name: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.delete(roleRules).where(eq(roleRules.role, name));
+      await tx.delete(roles).where(eq(roles.name, name));
+    });
+  }
+
   async roleRulesWithMeta(role: string): Promise<Rule[]> {
     const rows = await this.db
       .select()
@@ -245,4 +265,13 @@ export class RegistryRepository {
       return {};
     }
   }
+}
+
+function toRole(row: typeof roles.$inferSelect): RoleRecord {
+  return {
+    name: row.name,
+    description: row.description,
+    isBuiltin: row.isBuiltin === 1,
+    createdAt: row.createdAt,
+  };
 }

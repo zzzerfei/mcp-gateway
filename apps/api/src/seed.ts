@@ -39,6 +39,17 @@ const ROLE_RULES: Record<string, RuleInput[]> = {
   restricted: [{ effect: "allow", pattern: "crm__customer.*" }],
 };
 
+// The demo account is a real viewer; its data-plane role is read-only.
+const DEMO_ROLE_RULES: RuleInput[] = [
+  { effect: "deny", pattern: "*__delete_*" },
+  { effect: "deny", pattern: "*__write_*" },
+  { effect: "deny", pattern: "finance__*" },
+  { effect: "allow", pattern: "*__get_*" },
+  { effect: "allow", pattern: "*__list_*" },
+  { effect: "allow", pattern: "*__search" },
+  { effect: "allow", pattern: "wiki__*" },
+];
+
 const DEFAULT_SETTINGS: Record<string, string> = {
   "rbac.mode": "enforce",
   "outbound.mode": "blocklist",
@@ -120,6 +131,41 @@ export async function seed(databaseUrl?: string): Promise<void> {
           memo: inputs.find((r) => r.pattern === rule.pattern)?.memo ?? `seed-${name}-${i}`,
         })),
       );
+    }
+
+    // 2b) Public demo account. Only seeded when DEMO_MODE is on; it is a viewer
+    // with a read-only data-plane role and cannot change its password.
+    if (config.demoMode) {
+      await db
+        .insert(roles)
+        .values({ name: "demo", description: "演示只读", isBuiltin: 1, createdAt: now })
+        .onConflictDoNothing();
+      await db.delete(roleRules).where(eq(roleRules.role, "demo"));
+      const demoRules = normalizeSort(DEMO_ROLE_RULES);
+      await db.insert(roleRules).values(
+        demoRules.map((rule, i) => ({
+          role: "demo",
+          effect: rule.effect,
+          pattern: rule.pattern,
+          sort: rule.sort,
+          memo: DEMO_ROLE_RULES.find((r) => r.pattern === rule.pattern)?.memo ?? `seed-demo-${i}`,
+        })),
+      );
+      await db
+        .insert(users)
+        .values({
+          email: "test@example.com",
+          passwordHash: passwordRecord("test123456"),
+          mustChangePassword: 0,
+          adminRole: "viewer",
+          toolRole: "demo",
+          kind: "human",
+          isDemo: 1,
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing();
     }
 
     // 3) settings: only insert missing keys, never overwrite operator changes.
@@ -217,6 +263,9 @@ export async function seed(databaseUrl?: string): Promise<void> {
     console.log(
       `[seed] owner=${config.bootstrapEmail}; roles=${Object.keys(ROLE_RULES).length}; upstreams=${MOCK_UPSTREAMS.length}`,
     );
+    if (config.demoMode) {
+      console.log("[seed] demo account test@example.com / test123456 (DEMO_MODE=true)");
+    }
   } finally {
     await pool.end();
   }

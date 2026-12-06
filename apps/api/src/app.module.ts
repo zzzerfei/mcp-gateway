@@ -4,6 +4,8 @@ import { AuthService } from "./auth/auth.service.ts";
 import { RolesGuard } from "./auth/authorization.ts";
 import { ApiKeyGuard, JwtGuard } from "./auth/guards.ts";
 import { RbacService } from "./auth/rbac.service.ts";
+import { RoleService } from "./auth/role.service.ts";
+import { UserService } from "./auth/user.service.ts";
 import { CONFIG, loadConfig } from "./config.ts";
 import { DatabaseModule } from "./db/database.module.ts";
 import { ToolRegistryService } from "./gateway/registry.service.ts";
@@ -38,6 +40,7 @@ import { AdminController } from "./routes/admin.controller.ts";
 import { AuthController } from "./routes/auth.controller.ts";
 import { HealthController } from "./routes/health.controller.ts";
 import { KeysController } from "./routes/keys.controller.ts";
+import { UsersController } from "./routes/users.controller.ts";
 import { McpController } from "./transport/mcp.controller.ts";
 
 @Global()
@@ -53,6 +56,7 @@ class ConfigModule {}
     HealthController,
     AuthController,
     KeysController,
+    UsersController,
     AdminController,
     PermissionController,
     AuditController,
@@ -72,6 +76,8 @@ class ConfigModule {}
     AuthService,
     ApiKeyService,
     RbacService,
+    UserService,
+    RoleService,
     ToolRegistryService,
     UpstreamManagerService,
     GatewayRouterService,
