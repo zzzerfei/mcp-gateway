@@ -18,6 +18,8 @@
 | `pnpm e2e:regression` | 11/11 通过 |
 | BOT-1～BOT-7 全栈脚本 | **97/97 断言通过** |
 | AC-UI-1～AC-UI-9 | 9/9 通过（证据见 §5） |
+| Stage 云端发布 | **通过**：GitHub Actions `Deploy stage` → https://mgw-stage.121-89-95-174.sslip.io；`DEMO_MODE=true`，demo 账号已 seed |
+| Stage BOT-1 | **32/32 断言通过**（真实云端 + 真实浏览器） |
 
 本任务把控制面从「登录即可写」改为 **owner / admin / viewer** 三档能力矩阵，同时把数据面 Key 绑定到用户与单一 toolRole；两条通道继续隔离。演示账号只在 `DEMO_MODE=true` 时 seed 并出现在登录页。
 
@@ -40,6 +42,7 @@
 
 ### 测试 / 环境
 
+- `packages/shared` 增加 `dist` 构建（`tsconfig.build.json`）：API 运行时从 `dist` 加载，Vite/Storybook 仍走源码；API / Web 镜像显式构建 shared。
 - `tests/e2e/boot.ts` 在 throwaway 栈中默认设置 `DEMO_MODE=1`，与 BOT-1 的前置一致；生产仍默认关闭。
 
 ## 3. 本轮发现并修复的问题
@@ -49,6 +52,7 @@
 3. **403 返回按钮在 `sm+` 被拉满整行**：`self-start sm:self-auto` 在列布局里反向覆盖；已改为页面变体固定 `self-start`，story 断言 `align-self`。
 4. **邀请 Drawer 的 reset effect 依赖异步 roleOptions**：选项晚到时可能清空正在填写的邀请；已改为仅在 `closed → open` 边沿重置，选项到位只补空值。
 5. **BOT-5 审计断言存在时间竞态**：审计写入是批量的，固定 500ms 会偶发读不到；改为轮询，并让审计页按工具过滤后再截图。
+6. **API 镜像运行时解析不到 `@app/shared`**：API 新增了共享矩阵导入，但 Docker 运行时只复制了 shared 的 `package.json`，导出指向 TS 源码；stage 部署后 API 无法启动，页面 502。已给 shared 加 build（`dist` + types），Node 走 `dist`、Vite/Storybook 走源码，API/Web 镜像显式构建 shared；本地 e2e 也走同一构建路径。
 
 ## 4. BOT 全栈结果
 
@@ -63,6 +67,7 @@
 | BOT-5 | 通过 | admin toolRole 见全部 12 个工具；restricted 仅 `crm__customer.get/list`；demo Key 仅读工具；未授权调用返回 `FORBIDDEN`；审计记录 keyId / userId / userName / role |
 | BOT-6 | 通过 | 新上游 `newup` 对 restricted 默认不可见；owner 加 `newup__*` allow 后可见；admin toolRole 不受规则影响 |
 | BOT-7 | 通过 | 停用 restricted 用户后同一 Key 立即 401；重新启用后同一 Key 恢复可用 |
+| BOT-1（stage 云端） | 通过 | 真实云端 32/32：登录页 demo 卡、一键填入、10 页只读、无写按钮、直接写 API 403、改密 403、`/users` 403、Key 空态、无 keyHash |
 
 ## 5. AC-UI 证据
 
@@ -90,9 +95,11 @@ DEMO_MODE=true pnpm e2e:boot   # 本地演示；e2e boot 已默认开启
 - 生产默认 `DEMO_MODE=false`：不 seed、不展示、`/api/auth/demo` 只返回 `{ enabled: false }`。
 - demo 用户是 viewer + 只读 toolRole；不能改密、不能签 Key、不能写任何资源。
 - 如果演示站会接真实数据，必须保持 `DEMO_MODE=false`，或只放 mock 数据。
+- Stage 已通过部署 workflow 设置为 `DEMO_MODE=true` 并重新 seed；登录页可直接用 `test@example.com / test123456`。
 
-## 7. 未完成 / 环境阻塞
+## 7. Stage / Production / 文档
 
-1. **Stage 发布未执行**：本机 Docker daemon 未运行（`docker info` 失败），`worktree/stage` 无法 `docker compose build/up`。需要先启动 Docker，再把 `develop` 合入 `stage` 并发布；stage 上若混有其他任务，报告中会单列。
-2. **Production 未发布**：按流程必须等用户人工验收 stage 后，从本 feature 分支合入 `production`；绝不走 `stage → production`。
-3. **project-guide 回写待确认**：本次新增了认证/用户管理分层、`DEMO_MODE`、E2E 默认演示账号等知识，但是否写入 `project-guide` 需要先按项目规则逐条确认落点与篇幅。
+1. **Stage 已发布**：push `stage` 触发 GitHub Actions `Deploy stage`，在云端主机构建并切换 compose；健康检查通过，地址 https://mgw-stage.121-89-95-174.sslip.io。stage BOT-1 32/32 通过。
+2. **Production 未发布**：按流程必须等你人工验收 stage 后，从 `feature/access-control-roles` 合入 `production`；绝不走 `stage → production`。
+3. **本机 Docker 与 stage 无关**：stage 由 GitHub Actions 在云端构建；本机 Docker 的 privileged port mapping 错误只影响本地 compose，不阻塞云端发布。
+4. **project-guide 已回写**：`backend-architecture.md` 新增「控制面授权：角色与能力矩阵」，`deployment.md` 新增 `DEMO_MODE` 与演示账号安全边界。
