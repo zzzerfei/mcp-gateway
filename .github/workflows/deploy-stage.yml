@@ -77,8 +77,13 @@ jobs:
       - name: Build log (failure)
         if: failure()
         run: |
-          ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "tail -250 /tmp/mgw-stage-build.log 2>/dev/null || true" >> "$GITHUB_STEP_SUMMARY"
+          LOG=$(ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "tail -120 /tmp/mgw-stage-build.log 2>/dev/null || true")
+          printf '%s\n' "$LOG" >> "$GITHUB_STEP_SUMMARY"
+          # Annotations are readable from the public check-runs API even when
+          # job logs require a signed-in admin; keep the last lines there.
+          MSG=$(printf '%s' "$LOG" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Stage build log::$MSG"
 
       - name: Health check
         run: |
