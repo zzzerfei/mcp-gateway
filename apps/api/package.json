@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "pnpm --filter @app/shared build",
     "dev": "tsc -p tsconfig.build.json && node dist/main.js",
     "start": "node dist/main.js",
+    "prebuild": "pnpm --filter @app/shared build",
     "build": "tsc -p tsconfig.build.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
