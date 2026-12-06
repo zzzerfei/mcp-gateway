@@ -146,7 +146,28 @@
 - **AC-26** 主流程回归：登录、Dashboard、工具目录、权限矩阵、Key、审计在 owner 下保持可用；`pnpm test:all` 全绿；`pnpm e2e:regression` 通过。〔覆盖 US-30〕
   - **怎么验**：后台测试 + Playwright 主流程回归。
 
-> **AC-UI 占位**：本次走路径 B（新增 Users 页）。阶段 3 的线框图与高保真定稿后，在这里追加 AC-UI-1…n：Users 页信息结构、角色化导航、403 态、登录页 demo 卡、亮暗两套、窄屏。
+### UI/UX 还原度验收（AC-UI）
+
+> 视觉真源：**V1 · Glass Ledger**（暗色默认，亮色复用同一套 token）。信息结构真源：`design-refs/wireframe-s1-login.png`、`wireframe-s2-users.png`、`wireframe-s3-deactivate.png`、`wireframe-s4-readonly.png`、`wireframe-s5-states.png`、`wireframe-s6-roles.png`、`wireframe-mobile.png`；样式真源：`design-refs/hifi-v1-users.png`（暗）与 `hifi-v1-light.png`（亮）。手段固定为 Storybook MCP + chrome-devtools，结果写进开发完成报告。
+
+- **AC-UI-1** Users 页信息结构：双区导航（运行 / 治理）、11 个入口、Users 激活；390px 用户列表 + 弹性详情、64px 行高、邮箱截断 + Tooltip；owner 显示「邀请用户」与行操作，admin 只读且无邀请，viewer 无 Users 入口；邀请用右侧 Drawer，发送后列表即时更新。〔覆盖 US-3, US-4, US-5, US-7〕
+  - **怎么验**：组件测试检查 `UserDirectory` / `InviteUserDrawer` 的 owner/admin/readonly 三种渲染与 Drawer 开合；真实页面 BOT-3 走一遍 owner 邀请；chrome-devtools 对照 `hifi-v1-users.png` 与 `wireframe-s2-users.png` 逐项核对。
+- **AC-UI-2** 角色 / 只读 badge：`RoleBadge` 的 owner/admin/viewer/readonly 四变体为 1px outline capsule；owner 白/墨、admin 次要色、viewer 置灰、readonly 用 `Tag.readonly` dashed；颜色只做辅助，文本同时出现；顶栏 UserChip、侧栏角色、列表与详情一致。〔覆盖 US-3, US-4, US-6〕
+  - **怎么验**：组件测试检查四个变体的文本/边框/对比度；chrome-devtools 对照 `hifi-v1-users.png`（暗）与 `hifi-v1-light.png`（亮）核对。
+- **AC-UI-3** 403 态：viewer 直访 `/users` 显示 `ForbiddenState`（图标 + 标题 + 解释 + 返回仪表盘），侧栏不出现 Users；错误色左线只在 403 使用，不污染普通错误条。〔覆盖 US-3, US-4〕
+  - **怎么验**：组件测试检查 `ForbiddenState` 的 page/panel 两变体；真实页面 BOT-1 以 test 账号直访 `/users` 核对；chrome-devtools 对照 `wireframe-s4-readonly.png`。
+- **AC-UI-4** 登录页 demo 卡：`DemoAccountCard` 显示 `test@example.com / test123456` 与「填入」；只在 `DEMO_MODE=true` 时出现；dashed 边框区别于正式登录卡；亮暗两套都可读。〔覆盖 US-24, US-25, US-26〕
+  - **怎么验**：组件测试 `LoginPage` 的 demo-enabled / demo-disabled 两个 story；真实页面 BOT-1 核对卡片与一键填入；chrome-devtools 对照 `wireframe-s1-login.png`。
+- **AC-UI-5** 空 / 加载 / 错误：搜索无结果显示 EmptyState（文案 + 清除筛选）；加载显示 Skeleton 行；失败显示 ErrorBanner + 重试，保留页面结构；三者都不出现白屏。〔覆盖 US-4, US-7〕
+  - **怎么验**：组件测试 `UserDirectory` 的 empty / loading / error 三个 story；chrome-devtools 对照 `wireframe-s5-states.png`。
+- **AC-UI-6** 主题与 token：V1 亮暗两套都走 §1 token；不硬编码 hex；正文对比度 ≥4.5:1；`pnpm tokens:check` 通过；角色/只读/403 在亮暗下都可辨。〔覆盖 US-3, US-4〕
+  - **怎么验**：`pnpm tokens:check` + 组件测试的主题切换 story + chrome-devtools 亮暗两套截图抽查。
+- **AC-UI-7** 响应式：1440 与 390/320 宽；双区 rail 在 `md` 以下折叠为 4 tab + 更多；邀请 Drawer 在窄屏全屏化；列表转卡片；无横向滚动；长邮箱不撑破布局。〔覆盖 US-23〕
+  - **怎么验**：Storybook `PageShell` / `UserDirectory` 的 responsive story；chrome-devtools 两档宽度实测 `scrollWidth === viewport width`；对照 `wireframe-mobile.png`。
+- **AC-UI-8** 可访问性：键盘可达、aria-label、Drawer 焦点陷阱与 Esc、状态不只靠颜色、`prefers-reduced-motion`；角色/只读文本被读屏朗读。〔覆盖 US-4, US-6〕
+  - **怎么验**：Storybook addon-a11y + 键盘走查清单（Tab / Esc / 焦点归还）+ chrome-devtools 抽查。
+- **AC-UI-9** 范围一致性：11 个入口、双区导航；admin 治理区只读；viewer 无 Users；demo 卡只在 DEMO_MODE；没有引入多租户或第二套视觉系统；不改治理链与既有 10 页的信息结构。〔覆盖 US-1, US-2, US-3, US-26〕
+  - **怎么验**：chrome-devtools 走查 Users / Permissions / Keys / 登录页 + 代码走查 `can()` 与导航过滤；对照 `wireframe-s4-readonly.png` 与 `wireframe-s6-roles.png`。
 
 ## 测试决策
 
@@ -254,9 +275,9 @@
 **批次 2：Users 页与角色化 UI**
 
 - Goal：新增 Users 页（owner 写、admin 只读），角色化导航与操作显隐，Permissions 只读态，Keys 作用域，403 态，登录页 demo 卡（不含 seed）。
-- 输入：`design-refs/wireframe-users.png`、`design-refs/wireframe-role-shell.png`、`design-refs/hifi-*.png`（阶段 3 产出，文件路径以实际导出为准）；批次 1 的 OpenAPI / 契约；现有组件库与 stories。
-- 验收标准：AC-3、AC-6、AC-14、AC-20（UI 部分）、AC-21（UI 部分）、AC-22；组件测试全绿。
-- 交接物：Users 页 + 角色化 PageShell / 导航 + 只读态 + 403 态 + 对接层 + stories。
+- 输入：`design-refs/wireframe-s1-login.png`、`wireframe-s2-users.png`、`wireframe-s3-deactivate.png`、`wireframe-s4-readonly.png`、`wireframe-s5-states.png`、`wireframe-s6-roles.png`、`wireframe-mobile.png`（信息结构）；`design-refs/hifi-v1-users.png`（暗）与 `hifi-v1-light.png`（亮，样式真源）；批次 1 的 OpenAPI / 契约；现有组件库与 stories。
+- 验收标准：AC-3、AC-4、AC-5、AC-6、AC-7、AC-8、AC-9、AC-10、AC-13～AC-15、AC-20（UI 部分）、AC-21（UI 部分）、AC-22、AC-23，以及 AC-UI-1～AC-UI-9 的组件/Storybook 检查；组件测试全绿。BOT-1～BOT-7 的全栈执行留在批次 3。
+- 交接物：Users 页 + 角色化 PageShell / 导航 + 只读态 + 403 态 + 登录 demo 卡 + 对接层 + stories + AC-UI 初查结论（逐条列出通过/未通过）。
 
 **批次 3：演示账号与全栈验收**
 
@@ -285,5 +306,5 @@
 - **风险：现有测试会红。** `keys-api.test.ts` 目前用 viewer 登录签 Key，改造后必须改成 owner/admin；这是一次有意的行为变更，不是回归。
 - **风险：`restricted@example.com` 仍是固定密码。** 改造后它只有 viewer 权限、不能写，但仍不建议公开；公开演示用 `test@example.com`。
 - **建议 ADR。** 新开 `0005-access-control-roles.md` 记录本次的角色/Key 决策；本文的实现决策可直接作为 ADR 的输入。
-- **路径 B 的设计回补。** 阶段 3 完成后，在本 spec 追加 `AC-UI-n`：Users 页信息结构、角色化导航、403 态、登录页 demo 卡、亮暗两套与窄屏。
+- **路径 B 的设计回补。** 已完成：`AC-UI-1～AC-UI-9` 见上；视觉真源为 `design-refs/hifi-v1-users.png`（暗）与 `hifi-v1-light.png`（亮），信息结构为 `design-refs/wireframe-*.png`。选定 V1 · Glass Ledger 已写回根 `DESIGN.md`。
 - **待定（review 时可调）**：viewer 的上游地址脱敏粒度（整段隐藏 vs 保留域名）；服务账号是否第一批就进 Users 页（默认进，范围很小）。
