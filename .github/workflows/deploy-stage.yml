@@ -1,0 +1,82 @@
+# Deploy the stage branch to the stage host.
+#
+# The runner syncs the checked-out source to DEPLOY_PATH over SSH, then builds
+# and switches the compose stack on the host. Server-side .env and data are
+# excluded from rsync, so a deploy never overwrites secrets or volumes.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   DEPLOY_HOST     121.89.95.174
+#   DEPLOY_USER     root
+#   DEPLOY_SSH_KEY  private key of /root/.ssh/mgw-stage-deploy on the host
+#
+# The matching public key is already in /root/.ssh/authorized_keys. The first
+# deployment was done manually; this workflow takes over after the secrets exist.
+name: Deploy stage
+
+on:
+  push:
+    branches: [stage]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-stage
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: /opt/mgw-stage
+      STAGE_ORIGIN: https://mgw-stage.121-89-95-174.sslip.io
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Sync source
+        run: |
+          rsync -az --delete \
+            -e "ssh -i $HOME/.ssh/deploy_key" \
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude '**/node_modules' \
+            --exclude 'dist' \
+            --exclude '**/dist' \
+            --exclude 'test-results' \
+            --exclude 'playwright-report' \
+            --exclude 'worktree' \
+            --exclude '.env' \
+            --exclude '.env.*' \
+            --exclude '.bootstrap-credentials' \
+            --exclude '.seed-output' \
+            --exclude 'build.log' \
+            --exclude 'build.exit' \
+            --exclude '.deploy-key*' \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+
+      - name: Build and switch
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd $DEPLOY_PATH && docker compose build && docker compose up -d --wait --wait-timeout 180"
+
+      - name: Health check
+        run: |
+          curl -fsS "$STAGE_ORIGIN/healthz"
+          ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "curl -fsS http://127.0.0.1:18081/healthz"
