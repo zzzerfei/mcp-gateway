@@ -70,10 +70,18 @@ jobs:
             --exclude '.deploy-key*' \
             ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
 
+      - name: Enable stage demo account
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd $DEPLOY_PATH && touch .env && if grep -q '^DEMO_MODE=' .env; then sed -i 's/^DEMO_MODE=.*/DEMO_MODE=true/' .env; else echo 'DEMO_MODE=true' >> .env; fi"
       - name: Build and switch
         run: |
           ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
             "cd $DEPLOY_PATH && docker compose build > /tmp/mgw-stage-build.log 2>&1 && docker compose up -d --wait --wait-timeout 180 >> /tmp/mgw-stage-build.log 2>&1"
+      - name: Seed stage demo account
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd $DEPLOY_PATH && docker compose exec -T api node dist/seed.js > /tmp/mgw-stage-seed.log 2>&1 || { echo 'seed failed; see /tmp/mgw-stage-seed.log on the stage host'; exit 1; }"
       - name: Build log (failure)
         if: failure()
         run: |
