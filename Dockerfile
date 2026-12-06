@@ -24,10 +24,10 @@ COPY apps/web/package.json apps/web/package.json
 RUN pnpm install --frozen-lockfile
 COPY packages/shared packages/shared
 COPY apps/api apps/api
-# @app/shared has no build step: its `exports` points at TS source and only the
-# Vite bundle consumes it, so pnpm skips it here and emits the API. Migrations
-# stay in apps/api/migrations and are copied into the runtime image below.
-RUN pnpm --filter @app/shared --filter @app/api build
+# The API imports @app/shared at runtime, so the package must emit JS. Build it
+# explicitly (the API prebuild also does this for local use); migrations stay in
+# apps/api/migrations and are copied into the runtime image below.
+RUN pnpm --filter @app/shared build && pnpm --filter @app/api build
 
 # Production dependencies only. `--filter @app/api...` selects the API and its
 # workspace dependency (@app/shared); `--ignore-scripts` skips install hooks
@@ -55,6 +55,9 @@ WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=prod-deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=prod-deps /app/packages/shared/package.json ./packages/shared/package.json
+# package.json exports @app/shared from ./dist for Node; copy the compiled
+# package beside the manifest so the runtime symlink resolves.
+COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 
 COPY --from=build /app/apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/dist ./apps/api/dist

@@ -222,9 +222,10 @@ export async function bootStack(): Promise<Stack> {
 
     // The API must run from a real tsc build: NestJS resolves constructor
     // dependencies from decorator metadata, and tsx/esbuild does not emit it.
-    // `tsc` is the same compiler the production image uses.
+    // The package build also builds @app/shared, which the API imports at
+    // runtime; the e2e stack must exercise the same resolution as the image.
     log("building API…");
-    await runToEnd("pnpm", ["exec", "tsc", "-p", "tsconfig.build.json"], API_DIR, "build", {});
+    await runToEnd("pnpm", ["--filter", "@app/api", "build"], API_DIR, "build", {});
 
     log(`starting API on :${WORKER_PORT}…`);
     children.push(
