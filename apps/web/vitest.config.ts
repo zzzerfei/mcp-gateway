@@ -12,6 +12,11 @@ import { defineConfig } from "vitest/config";
 // is also what CI runs. Keeping the pure-function tests out of the browser
 // project keeps the fast feedback loop fast.
 export default defineConfig({
+  // `radix-ui` is a barrel of many primitives. Without pre-bundling, Vite
+  // discovers it mid-run the first time a story opens a Select/Dialog and
+  // reloads the page, which fails every story in the file. Pre-bundle it so
+  // the test run is deterministic on a cold cache.
+  optimizeDeps: { include: ["radix-ui"] },
   test: {
     projects: [
       {

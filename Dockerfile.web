@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+#
+# Web image: build the React SPA, then serve it and reverse-proxy the API/MCP
+# from Nginx. Build from the repository root:
+#   docker build -f Dockerfile.web -t mcp-gateway-web .
+#
+# Cloudflare is deliberately absent (ADR 0004). TLS is terminated in front of
+# this container, or by adding a 443 server block with mounted certificates.
+
+FROM node:22-alpine AS build
+ENV HUSKY=0
+RUN npm install --global pnpm@10.33.0
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY apps/api/package.json apps/api/package.json
+RUN pnpm install --frozen-lockfile --filter @app/web...
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+RUN pnpm --filter @app/web build
+
+FROM nginx:alpine AS runtime
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+EXPOSE 80

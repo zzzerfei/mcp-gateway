@@ -5,12 +5,11 @@
 //   pnpm e2e:regression    — bring it up, run the Playwright suite (⑤b), tear it down
 //
 // What comes up:
-//   1. `wrangler dev` — the real Worker, real D1 (file-backed), real migrations
-//   2. `vite` — serves the SPA and proxies /api to the Worker
-//
-// The D1 is THROWAWAY: each stack gets a fresh temp dir via --persist-to,
-// deleted on teardown (see ephemeral-state.ts). It never touches the checkout's
-// apps/api/.wrangler, which is what `pnpm dev:api` uses.
+//   1. a disposable Postgres cluster (temp dir, random port, deleted on teardown)
+//   2. migrations + seed against that cluster (bootstrap owner + demo keys)
+//   3. the NestJS API on WORKER_PORT
+//   4. a mock HTTP MCP upstream on MOCK_PORT (so a seed upstream can answer calls)
+//   5. Vite on VITE_PORT, proxying /api to the API
 //
 // Why a real stack rather than a mocked one: this is the only layer that
 // exercises the 对接层. Story tests cover components with mock props and API
@@ -18,50 +17,34 @@
 // hooks, cache invalidation, loading states, a real fetch crossing a real
 // origin — is untested anywhere else.
 //
-// Ports derive from E2E_SLOT so several worktrees can run a stack at once;
-// same slot twice collides, different slots never touch. Port taken → pick
-// another slot; never kill the process holding it (testing.md explains why).
+// Ports live in ports.ts and are overridable via E2E_SLOT / E2E_WORKER_PORT /
+// E2E_VITE_PORT / E2E_MOCK_PORT. Port taken → pick another slot; never kill the
+// process holding it (testing.md explains why).
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertThrowawayState, makeEphemeralState } from "./ephemeral-state.ts";
+import { BASE_URL, MOCK_PORT, SLOT, VITE_PORT, WORKER_PORT, WORKER_URL } from "./ports.ts";
+import { type EphemeralPostgres, startEphemeralPostgres } from "./postgres.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 const API_DIR = join(REPO, "apps", "api");
 const WEB_DIR = join(REPO, "apps", "web");
 
-/**
- * Slot 0 is the default. A malformed value throws rather than falling back —
- * silently landing on slot 0 is the exact collision the slot exists to prevent,
- * and it would look like a clean boot while two stacks fought over one D1.
- */
-function resolveSlot(raw: string | undefined): number {
-  if (raw === undefined || raw === "") return 0;
-  const slot = Number(raw);
-  if (!Number.isInteger(slot) || slot < 0 || slot > 99) {
-    throw new Error(`E2E_SLOT must be an integer in 0..99, got ${JSON.stringify(raw)}`);
-  }
-  return slot;
-}
-
-const SLOT = resolveSlot(process.env.E2E_SLOT);
-export const WORKER_PORT = 8830 + SLOT * 10;
-// The tester only ever opens this port: Vite proxies /api onward, so the browser
-// sees one origin exactly as it does in production.
-export const VITE_PORT = 6173 + SLOT * 10;
-export const BASE_URL = `http://127.0.0.1:${VITE_PORT}`;
+const TEST_JWT_SECRET = "e2e-jwt-secret";
+const TEST_ENCRYPTION_SECRET = "e2e-encryption-secret";
 
 function log(...args: unknown[]): void {
   console.log(`[e2e#${SLOT}]`, ...args);
 }
 
 /**
- * Fail fast if a port is taken. Without this, wrangler and vite die seconds
- * apart with unrelated errors and the real cause (a stack already running) is
- * buried.
+ * Fail fast if a port is taken. Without this, the processes die seconds apart
+ * with unrelated errors and the real cause (a stack already running) is buried.
  */
 async function assertPortFree(port: number, label: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
@@ -71,7 +54,8 @@ async function assertPortFree(port: number, label: string): Promise<void> {
         new Error(
           err.code === "EADDRINUSE"
             ? `${label} port ${port} is already in use. Another stack on slot ${SLOT}? ` +
-                `Pick a free slot with E2E_SLOT=<n> — do not kill the process holding it.`
+                `Pick a free slot with E2E_SLOT=<n> (or override E2E_${label.toUpperCase()}_PORT) — ` +
+                "do not kill the process holding it."
             : `${label} port ${port} check failed: ${err.message}`,
         ),
       );
@@ -98,24 +82,45 @@ async function waitForHttp(url: string, label: string, timeoutMs = 90_000): Prom
   throw new Error(`${label} did not become ready within ${timeoutMs}ms at ${url}`);
 }
 
+/** Poll a TCP port, e.g. the mock MCP upstream which has no health route. */
+async function waitForPort(port: number, label: string, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const connected = await new Promise<boolean>((resolve) => {
+      const socket = createConnection({ host: "127.0.0.1", port });
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once("error", () => resolve(false));
+    });
+    if (connected) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  throw new Error(`${label} did not open port ${port} within ${timeoutMs}ms`);
+}
+
 export interface Stack {
   baseUrl: string;
   workerUrl: string;
   stop: () => Promise<void>;
 }
 
-function run(cmd: string, args: string[], cwd: string, name: string): ChildProcess {
+function run(
+  cmd: string,
+  args: string[],
+  cwd: string,
+  name: string,
+  env: NodeJS.ProcessEnv,
+): ChildProcess {
   const child = spawn(cmd, args, {
     cwd,
-    // Inherited stdio so wrangler/vite errors land in the same scrollback. With
-    // several slots running these interleave, hence the labelled log() above.
+    // Inherited stdio so boot errors land in the same scrollback as the test
+    // output. With several slots running these interleave, hence the label.
     stdio: ["ignore", "inherit", "inherit"],
-    env: {
-      ...process.env,
-      // Vite's proxy target follows this, so a slotted stack proxies to ITS
-      // Worker rather than the default 8787 (see apps/web/vite.config.ts).
-      E2E_WORKER_PORT: String(WORKER_PORT),
-    },
+    env: { ...process.env, ...env },
   });
 
   child.on("exit", (code, signal) => {
@@ -129,9 +134,15 @@ function run(cmd: string, args: string[], cwd: string, name: string): ChildProce
 }
 
 /** Run a one-shot command to completion, rejecting on a non-zero exit. */
-function runToEnd(cmd: string, args: string[], cwd: string, name: string): Promise<void> {
+function runToEnd(
+  cmd: string,
+  args: string[],
+  cwd: string,
+  name: string,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const child = run(cmd, args, cwd, name);
+    const child = run(cmd, args, cwd, name, env);
     child.on("exit", (code) =>
       code === 0 ? resolve() : reject(new Error(`${name} failed with code ${code}`)),
     );
@@ -139,63 +150,99 @@ function runToEnd(cmd: string, args: string[], cwd: string, name: string): Promi
 }
 
 /**
- * Bring the stack up. Applies migrations first: the Worker will happily start
- * against a database with no tables and then fail every request with a
- * confusing SQL error.
+ * Bring the stack up. Migrations go first: the API will happily start against
+ * a database with no tables and then fail every request with a confusing SQL
+ * error.
  */
 export async function bootStack(): Promise<Stack> {
   await assertPortFree(WORKER_PORT, "worker");
   await assertPortFree(VITE_PORT, "vite");
-
-  const state = makeEphemeralState(SLOT);
-  assertThrowawayState(state.path, API_DIR);
-  log(`throwaway state at ${state.path}`);
+  await assertPortFree(MOCK_PORT, "mock");
 
   const children: ChildProcess[] = [];
+  let postgres: EphemeralPostgres | undefined;
+  // Manual backups write real pg_dump archives. They must never land in the
+  // checkout (and .gitignore is not ours to edit); the temp dir lives with the
+  // throwaway database.
+  const backupDir = mkdtempSync(join(tmpdir(), `mgw-backups-${SLOT}-`));
+
   const stop = async (): Promise<void> => {
     for (const child of children) child.kill("SIGTERM");
-    // Give them a moment to release ports (and file handles on the state dir)
-    // before deleting it and before a subsequent boot checks the ports.
+    // Give them a moment to release ports (and the database connection) before
+    // stopping Postgres and before a subsequent boot checks the ports.
     await new Promise((r) => setTimeout(r, 500));
-    state.drop();
+    postgres?.stop();
+    try {
+      rmSync(backupDir, { recursive: true, force: true });
+    } catch {
+      // A still-running pg_dump can hold the file on some platforms; the OS
+      // reclaims the temp directory.
+    }
   };
 
   try {
-    log("applying D1 migrations…");
-    // `DB` is the binding name, so no database name is hardcoded here.
-    await runToEnd(
-      "pnpm",
-      ["exec", "wrangler", "d1", "migrations", "apply", "DB", "--local", ...state.persistArgs],
-      API_DIR,
-      "migrate",
-    );
+    log("starting throwaway Postgres…");
+    postgres = await startEphemeralPostgres();
+    const databaseUrl = postgres.url;
 
-    log(`starting worker on :${WORKER_PORT}…`);
+    log("applying migrations…");
+    await runToEnd("pnpm", ["exec", "tsx", "src/db/migrate.ts"], API_DIR, "migrate", {
+      DATABASE_URL: databaseUrl,
+    });
+
+    log("seeding…");
+    await runToEnd("pnpm", ["exec", "tsx", "src/seed.ts"], API_DIR, "seed", {
+      DATABASE_URL: databaseUrl,
+      EMAIL_CODE_TEST_MODE: "1",
+      // Seed's upstream rows must point at THIS stack's mock server, not the
+      // default 8788 which another slot may own.
+      MOCK_UPSTREAM_ORIGIN: `http://127.0.0.1:${MOCK_PORT}`,
+    });
+
+    log(`starting mock MCP upstream on :${MOCK_PORT}…`);
     children.push(
-      run(
-        "pnpm",
-        [
-          "exec",
-          "wrangler",
-          "dev",
-          "--port",
-          String(WORKER_PORT),
-          "--ip",
-          "127.0.0.1",
-          ...state.persistArgs,
-        ],
-        API_DIR,
-        "worker",
-      ),
+      run("pnpm", ["exec", "tsx", "scripts/mock-mcp-server.ts"], API_DIR, "mock", {
+        MOCK_PORT: String(MOCK_PORT),
+      }),
+    );
+    await waitForPort(MOCK_PORT, "mock upstream");
+
+    // The API must run from a real tsc build: NestJS resolves constructor
+    // dependencies from decorator metadata, and tsx/esbuild does not emit it.
+    // `tsc` is the same compiler the production image uses.
+    log("building API…");
+    await runToEnd("pnpm", ["exec", "tsc", "-p", "tsconfig.build.json"], API_DIR, "build", {});
+
+    log(`starting API on :${WORKER_PORT}…`);
+    children.push(
+      run("node", ["dist/main.js"], API_DIR, "api", {
+        DATABASE_URL: databaseUrl,
+        PORT: String(WORKER_PORT),
+        JWT_SECRET: TEST_JWT_SECRET,
+        ENCRYPTION_SECRET: TEST_ENCRYPTION_SECRET,
+        EMAIL_CODE_TEST_MODE: "1",
+        PUBLIC_ORIGIN: BASE_URL,
+        ALLOWED_ORIGINS: BASE_URL,
+        BACKUP_DIR: backupDir,
+      }),
     );
 
-    log(`starting vite on :${VITE_PORT}…`);
+    // E2E serves a production build through `vite preview` rather than the dev
+    // server: the dev dependency optimizer deletes a 500+ file temp dir, which
+    // a local safe-delete guard blocks. See apps/web/vite.config.ts.
+    log("building web…");
+    await runToEnd("pnpm", ["exec", "vite", "build"], WEB_DIR, "web-build", {
+      E2E_BUILD: "1",
+    });
+
+    log(`starting vite preview on :${VITE_PORT}…`);
     children.push(
       run(
         "pnpm",
         [
           "exec",
           "vite",
+          "preview",
           "--port",
           String(VITE_PORT),
           "--strictPort",
@@ -208,20 +255,20 @@ export async function bootStack(): Promise<Stack> {
         ],
         WEB_DIR,
         "vite",
+        // Vite's proxy target follows this, so a slotted stack proxies to ITS
+        // API rather than the default 8787 (see apps/web/vite.config.ts).
+        { E2E_WORKER_PORT: String(WORKER_PORT) },
       ),
     );
 
-    const workerUrl = `http://127.0.0.1:${WORKER_PORT}`;
-
-    // The Worker must be ready before Vite's proxy is useful, so check it first.
-    // /api/health is skeleton (it survives instantiation) and also proves D1 is
-    // reachable, which a business endpoint would only imply.
-    await waitForHttp(`${workerUrl}/api/health`, "worker");
+    // The API must be ready before Vite's proxy is useful; /api/health also
+    // proves Postgres is reachable, which a business endpoint would only imply.
+    await waitForHttp(`${WORKER_URL}/api/health`, "api");
     await waitForHttp(BASE_URL, "vite");
 
-    return { baseUrl: BASE_URL, workerUrl, stop };
+    return { baseUrl: BASE_URL, workerUrl: WORKER_URL, stop };
   } catch (err) {
-    // A half-booted stack must not keep its ports or its temp dir.
+    // A half-booted stack must not keep its ports, its database or its temp dirs.
     await stop();
     throw err;
   }
@@ -238,7 +285,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   log(`  OpenAPI    ${stack.workerUrl}/openapi.json`);
   log(`  Health     ${stack.workerUrl}/api/health`);
   log("");
-  log("Ctrl-C to stop (the throwaway database is deleted with it).");
+  log("Ctrl-C to stop (the throwaway database is stopped; its temp dir is left for the OS).");
 
   const shutdown = () => {
     void stack.stop().then(() => process.exit(0));

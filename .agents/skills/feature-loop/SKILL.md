@@ -100,10 +100,10 @@ disable-model-invocation: true
 测试全绿证明的是**功能**对了，证明不了**长得对、用起来顺**。
 所以在交给用户之前，AI 自己用真实环境把验收标准过一遍 —— 这就是 ⑤a e2e:bot。
 
-1. 起栈：挑一个空 slot（slot n 用 worker `8830+n*10`、vite `6173+n*10`），
-   `lsof -nP -iTCP:<port> -sTCP:LISTEN` 确认两个端口都空；**被占就换 slot，绝不 kill 占用者**。
+1. 起栈：挑一个空 slot（slot n 用 worker `8840+n*10`、vite `6183+n*10`、mock `8848+n*10`），
+   `lsof -nP -iTCP:<port> -sTCP:LISTEN` 确认端口都空；**被占就换 slot，绝不 kill 占用者**。
    在 worktree 里后台跑 `E2E_SLOT=<n> pnpm e2e:boot`，等输出 `READY`。
-   数据库是一次性的：每次启动新建，停栈即删，不会碰到主检出的本地数据。
+   数据库是一次性的：每次启动新建一个临时 Postgres，停栈即停，不会碰到主检出的本地数据。
    纯后端、没有 UI 的功能可以只用 `curl` 验证接口，不必开浏览器。
 2. 用 chrome-devtools 按验收标准**逐条操作**，每条都留截图。
    - 模拟指针交互时，dispatch 目标必须用 `document.elementFromPoint(x, y)` 选，

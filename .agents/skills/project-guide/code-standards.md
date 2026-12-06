@@ -39,13 +39,18 @@ review 时逐条对照：
 | `pages/<页面>/index.tsx` | 任何取数（它只做布局，取数在模块里） |
 | `pages/<页面>/<模块>/<展示>.tsx` | 任何取数 |
 | `pages/<页面>/<模块>/index.tsx`（对接层） | 除渲染一个展示组件之外的 JSX |
-| `api/routes/` | 数据库访问、业务规则、手写校验 |
-| `api/services/` | HTTP 类型（Response / 状态码 / Hono context） |
+| `api/routes/*.controller.ts` | 数据库访问、业务规则、手写校验 |
+| 业务服务（`api/auth/`、`api/gateway/`、`api/governance/` 的 `*.service.ts`） | HTTP 类型（Request / Response / 状态码 / Nest HTTP 异常 / Express 类型） |
 | `api/repositories/` | HTTP 概念；导出数据库行类型 |
+| `api/db/schema.ts` | HTTP、业务规则 |
+| `api/schemas/` | HTTP、SQL |
 | `packages/shared` | 运行时依赖、React、node 内置模块 |
 
 注意 `pages/` 下有两类文件，禁止项不同：页面与模块的**展示**组件不许取数，
 而模块的 `index.tsx` **正是**取数层。笼统说"`pages/` 不许取数"是错的。
+
+后端的业务服务没有单独的 `services/` 目录：它们按领域放在 `auth/`、`gateway/`、
+`governance/`，用 `@Injectable()` 注册。准入规则与"services 层"完全相同。
 
 **其他约定**：
 

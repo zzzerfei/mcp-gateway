@@ -1,0 +1,186 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { DATABASE, type Database } from "../db/database.module.ts";
+import { apiKeys, emailCodes, users } from "../db/schema.ts";
+import type { ApiKeyRecord, DomainUser, EmailCode } from "../domain.ts";
+
+@Injectable()
+export class IdentityRepository {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  async findUserByEmail(email: string): Promise<DomainUser | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.email, email)).limit(1);
+    return row ? this.toUser(row) : null;
+  }
+
+  async findUserById(id: number): Promise<DomainUser | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
+    return row ? this.toUser(row) : null;
+  }
+
+  async createUser(input: {
+    email: string;
+    passwordHash: string;
+    adminRole: string;
+    toolRole: string;
+    mustChangePassword: boolean;
+  }): Promise<DomainUser> {
+    const now = Date.now();
+    const [row] = await this.db
+      .insert(users)
+      .values({
+        email: input.email,
+        passwordHash: input.passwordHash,
+        adminRole: input.adminRole,
+        toolRole: input.toolRole,
+        mustChangePassword: input.mustChangePassword ? 1 : 0,
+        status: "active",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    return this.toUser(row);
+  }
+
+  async updatePassword(
+    id: number,
+    passwordHash: string,
+    mustChangePassword: boolean,
+  ): Promise<void> {
+    await this.db
+      .update(users)
+      .set({ passwordHash, mustChangePassword: mustChangePassword ? 1 : 0, updatedAt: Date.now() })
+      .where(eq(users.id, id));
+  }
+
+  private toUser(row: typeof users.$inferSelect): DomainUser {
+    return {
+      id: row.id,
+      email: row.email,
+      passwordHash: row.passwordHash,
+      mustChangePassword: row.mustChangePassword === 1,
+      adminRole: row.adminRole,
+      toolRole: row.toolRole,
+      status: row.status,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  async insertEmailCode(email: string, codeHash: string, expiresAt: number): Promise<void> {
+    await this.db.insert(emailCodes).values({ email, codeHash, expiresAt, createdAt: Date.now() });
+  }
+
+  async latestEmailCode(email: string): Promise<EmailCode | null> {
+    const [row] = await this.db
+      .select()
+      .from(emailCodes)
+      .where(eq(emailCodes.email, email))
+      .orderBy(desc(emailCodes.id))
+      .limit(1);
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      codeHash: row.codeHash,
+      expiresAt: row.expiresAt,
+      attempts: row.attempts,
+      used: row.used === 1,
+    };
+  }
+
+  async markEmailCodeUsed(id: number): Promise<void> {
+    await this.db.update(emailCodes).set({ used: 1 }).where(eq(emailCodes.id, id));
+  }
+
+  async incEmailCodeAttempts(id: number): Promise<void> {
+    await this.db
+      .update(emailCodes)
+      .set({ attempts: sqlInc(emailCodes.attempts) })
+      .where(eq(emailCodes.id, id));
+  }
+
+  async insertKey(input: {
+    userId: number;
+    keyHash: string;
+    keyPrefix: string;
+    name: string;
+    toolRole: string;
+    expiresAt: number | null;
+    createdBy: string;
+  }): Promise<void> {
+    await this.db.insert(apiKeys).values({
+      userId: input.userId,
+      keyHash: input.keyHash,
+      keyPrefix: input.keyPrefix,
+      name: input.name,
+      toolRole: input.toolRole,
+      expiresAt: input.expiresAt,
+      createdBy: input.createdBy,
+      createdAt: Date.now(),
+    });
+  }
+
+  async keyByHash(hash: string): Promise<(ApiKeyRecord & { keyHash: string }) | null> {
+    const [row] = await this.db.select().from(apiKeys).where(eq(apiKeys.keyHash, hash)).limit(1);
+    return row ? { ...this.toKey(row), keyHash: row.keyHash } : null;
+  }
+
+  async keyById(id: number): Promise<(ApiKeyRecord & { keyHash: string }) | null> {
+    const [row] = await this.db.select().from(apiKeys).where(eq(apiKeys.id, id)).limit(1);
+    return row ? { ...this.toKey(row), keyHash: row.keyHash } : null;
+  }
+
+  async keysForUser(userId: number): Promise<ApiKeyRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(apiKeys)
+      .where(and(eq(apiKeys.userId, userId)))
+      .orderBy(desc(apiKeys.createdAt));
+    return rows.map((row) => this.toKey(row));
+  }
+
+  async countActiveKeysByToolRole(role: string): Promise<number> {
+    const rows = await this.db
+      .select({ id: apiKeys.id })
+      .from(apiKeys)
+      .where(and(eq(apiKeys.toolRole, role), eq(apiKeys.revoked, 0)));
+    return rows.length;
+  }
+
+  async revokeKey(id: number, reason: string): Promise<void> {
+    await this.db
+      .update(apiKeys)
+      .set({ revoked: 1, revokedAt: Date.now(), revokeReason: reason })
+      .where(eq(apiKeys.id, id));
+  }
+
+  async setKeyExpiry(id: number, expiresAt: number | null): Promise<void> {
+    await this.db.update(apiKeys).set({ expiresAt }).where(eq(apiKeys.id, id));
+  }
+
+  async touchKey(id: number, at: number): Promise<void> {
+    await this.db.update(apiKeys).set({ lastUsedAt: at }).where(eq(apiKeys.id, id));
+  }
+
+  private toKey(row: typeof apiKeys.$inferSelect): ApiKeyRecord {
+    return {
+      id: row.id,
+      userId: row.userId,
+      keyPrefix: row.keyPrefix,
+      name: row.name,
+      team: row.team,
+      toolRole: row.toolRole,
+      profile: row.profile,
+      expiresAt: row.expiresAt,
+      revoked: row.revoked === 1,
+      revokedAt: row.revokedAt,
+      lastUsedAt: row.lastUsedAt,
+      createdAt: row.createdAt,
+    };
+  }
+}
+
+function sqlInc(column: typeof emailCodes.attempts) {
+  return sql`${column} + 1`;
+}

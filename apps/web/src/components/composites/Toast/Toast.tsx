@@ -66,10 +66,14 @@ export function Toast({ messages, onDismiss }: ToastProps) {
               exit={{ opacity: 0, y: 12 }}
               transition={{ duration: 0.18 }}
               role={tone.role}
-              className="border-neutral-border bg-neutral-bg-elevated pointer-events-auto flex w-full max-w-sm items-start gap-sm rounded-md border px-md py-sm shadow-lg"
+              // aria-atomic reads the whole message, not just the changed node;
+              // the live region's role is per message so tone decides urgency.
+              aria-atomic="true"
+              data-tone={toast.tone}
+              className="border-neutral-border bg-neutral-bg-elevated pointer-events-auto flex w-full max-w-[24rem] items-start gap-sm rounded-md border px-md py-sm shadow-lg"
             >
               <span className={`mt-0.5 shrink-0 ${tone.accent}`}>{tone.icon}</span>
-              <p className="text-neutral-text-primary flex-1 text-sm">{toast.message}</p>
+              <p className="text-neutral-text-primary flex-1 font-sans text-sm">{toast.message}</p>
               <IconButton
                 label="关闭提示"
                 icon={<FiX aria-hidden />}

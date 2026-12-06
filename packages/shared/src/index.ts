@@ -10,9 +10,20 @@
 // Keeping this package free of runtime dependencies is deliberate: anything
 // that pulls in React or node: builtins makes it unusable from the other side.
 
-/** Uniform error body for every non-2xx API response. */
+/**
+ * Uniform error body for every non-2xx API response.
+ *
+ * Two shapes reach the browser: the app's own `{ error, reason?, fields? }`
+ * responses, and NestJS's default `{ message, error, statusCode }` for guards
+ * and the validation pipe. Both are declared here because the API client is
+ * the single place that normalises them.
+ */
 export interface ApiError {
-  error: string;
+  error?: string;
+  /** NestJS exception text; may be an array for multi-field validation. */
+  message?: string | string[];
+  /** ServiceResult failure reason on auth endpoints (invalid, expired, ...). */
+  reason?: string;
   /** Present only for validation failures, keyed by field name. */
   fields?: Record<string, string>;
 }

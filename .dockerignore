@@ -1,0 +1,23 @@
+# Keep the build context to source + manifests. Host node_modules carries
+# macOS binaries and is rebuilt inside the image; artifacts and reference
+# images are not inputs to either Dockerfile.
+node_modules
+**/node_modules
+dist
+**/dist
+.git
+.husky
+.e2e-artifacts
+test-results
+playwright-report
+storybook-static
+design-refs
+outputs
+worktree
+apps/web/.tanstack
+
+# Secrets stay out of the image build context. The compose file reads .env at
+# runtime; only the placeholder file is committed.
+.env
+.env.*
+!.env.example

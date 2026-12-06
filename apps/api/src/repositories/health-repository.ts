@@ -1,14 +1,17 @@
-// Repository layer — the health probe's database ping. Layer rules: see backend-architecture.md.
-// for layer rules.
-//
-// A trivial query still lives here rather than in the route or the service:
-// "only repositories touch the database" has no exceptions, because exceptions
-// are how layering erodes.
-
+import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { DATABASE, type Database } from "../db/database.module.ts";
 
-/** Resolves when D1 answers a query; rejects with D1's own error otherwise. */
-export async function pingDatabase(db: D1Database): Promise<void> {
-  await drizzle(db).run(sql`select 1`);
+@Injectable()
+export class HealthRepository {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  async ping(): Promise<boolean> {
+    try {
+      const result = await this.db.execute(sql`select 1 as ok`);
+      return result.rows.length > 0;
+    } catch {
+      return false;
+    }
+  }
 }
