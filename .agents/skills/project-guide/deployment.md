@@ -145,7 +145,11 @@ compose 通过 `env_file` 注入容器；`.env.example` 只放占位符。
 | `ALLOWED_ORIGINS` | `/mcp` 额外允许的 Origin | 逗号分隔，可空 |
 | `BOOTSTRAP_EMAIL/PASSWORD` | 首个 owner | 首次登录强制改密；之后改密不会回写 |
 | `SMTP_HOST/PORT/USER/PASSWORD/FROM` | 验证码邮件 | 465 端口自动用 TLS |
+| `DEMO_MODE` | 公开只读演示账号 | 默认 false；true 时 seed `test@example.com / test123456` 并在登录页展示。只用于演示环境，生产不要开 |
 | `BACKUP_DIR` | `pg_dump` 输出目录 | compose 固定为 `/data/backups` 并挂卷 |
+
+演示账号是 viewer + 只读 toolRole，不能改密、不能签 Key；它会公开在登录页，接真实
+数据的环境必须保持 `DEMO_MODE=false`。
 
 轮换 `JWT_SECRET` 会让所有已登录会话失效（可接受）；轮换 `ENCRYPTION_SECRET` 会让
 用旧主密钥加密的存量数据无法解密，必须同时迁移数据，不能只改环境变量。
