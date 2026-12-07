@@ -1,7 +1,9 @@
 import {
+  BadGatewayException,
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -16,7 +18,6 @@ import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import type { TokenPayload } from "../auth/auth.service.ts";
 import { RbacService } from "../auth/rbac.service.ts";
-import { ErrorCode, GatewayToolError } from "../common/errors.ts";
 import type { UpstreamRecord } from "../domain.ts";
 import { ToolRegistryService, type ToolDef } from "../gateway/registry.service.ts";
 import { checkUpstreamUrlResolved } from "../gateway/ssrf.ts";
@@ -104,18 +105,29 @@ export class AdminController {
       ),
     };
     const safe = await checkUpstreamUrlResolved(dto.url, policy);
-    if (!safe.ok) throw new GatewayToolError(ErrorCode.FORBIDDEN, safe.reason ?? "出站地址被拒绝");
+    if (!safe.ok) throw new ForbiddenException(safe.reason ?? "出站地址被拒绝");
 
-    const response = await fetch(dto.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok)
-      throw new GatewayToolError(ErrorCode.UPSTREAM_ERROR, `上游 HTTP ${response.status}`);
-    const payload = (await response.json()) as { result?: { tools?: ToolDef[] } };
+    let response: Awaited<ReturnType<typeof fetch>>;
+    try {
+      response = await fetch(dto.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      // A network failure belongs to the upstream, not to this API.
+      throw new BadGatewayException("上游不可达");
+    }
+    if (!response.ok) throw new BadGatewayException(`上游 HTTP ${response.status}`);
+
+    let payload: { result?: { tools?: ToolDef[] } };
+    try {
+      payload = (await response.json()) as { result?: { tools?: ToolDef[] } };
+    } catch {
+      throw new BadGatewayException("上游响应不是 JSON");
+    }
 
     await this.registryRepo.upsertUpstream(dto.name, dto.url, dto.sensitivity);
     await this.registry.refreshUpstream(dto.name, payload.result?.tools ?? [], dto.sensitivity);
