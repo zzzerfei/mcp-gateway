@@ -40,13 +40,19 @@ const ROLE_RULES: Record<string, RuleInput[]> = {
 };
 
 // The demo account is a real viewer; its data-plane role is read-only.
+// Tool names arrive in two shapes: `upstream__get_entity` and
+// `upstream__entity.get`. Both must stay readable for the demo, or the seeded
+// crm__customer.get/list disappear from its tools/list and the demo looks empty.
 const DEMO_ROLE_RULES: RuleInput[] = [
   { effect: "deny", pattern: "*__delete_*" },
   { effect: "deny", pattern: "*__write_*" },
   { effect: "deny", pattern: "finance__*" },
   { effect: "allow", pattern: "*__get_*" },
   { effect: "allow", pattern: "*__list_*" },
+  { effect: "allow", pattern: "*__*.get" },
+  { effect: "allow", pattern: "*__*.list" },
   { effect: "allow", pattern: "*__search" },
+  { effect: "allow", pattern: "*__*.search" },
   { effect: "allow", pattern: "wiki__*" },
 ];
 
