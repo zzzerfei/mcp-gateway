@@ -128,6 +128,32 @@ describe("路由 · MCP 传输与会话（真实 Postgres）", () => {
     expect(JSON.stringify(forbidden.body.result.content)).toContain("FORBIDDEN");
   });
 
+  it("tools/list 返回 MCP 客户端可校验的 inputSchema", async () => {
+    const server = app.getHttpServer();
+    const init = await request(server)
+      .post("/mcp")
+      .set("Authorization", `Bearer ${adminKey}`)
+      .send(initialize());
+    const sessionId = init.headers["mcp-session-id"];
+    const list = await request(server)
+      .post("/mcp")
+      .set("Authorization", `Bearer ${adminKey}`)
+      .set("Mcp-Session-Id", sessionId)
+      .send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+
+    expect(list.status).toBe(200);
+    const tools = list.body.result.tools as Array<{
+      name: string;
+      inputSchema: Record<string, unknown>;
+    }>;
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      // The official MCP SDK validates tools/list and rejects a schema without
+      // type: "object"; an empty object is not a valid tool input schema.
+      expect(tool.inputSchema, tool.name).toMatchObject({ type: "object" });
+    }
+  });
+
   it("DELETE /mcp 终止会话，之后再带该会话 ID 返回 404", async () => {
     const server = app.getHttpServer();
     const init = await request(server)

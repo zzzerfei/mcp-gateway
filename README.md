@@ -71,6 +71,16 @@ pnpm --filter @app/web storybook       # 可选：组件工作台（:6006）
 `initdb`/`pg_ctl` 起一次性 Postgres 集群，**不碰开发库**，也不依赖 Docker；
 缺了这套工具，③④⑤ 层会直接报 `initdb failed`。
 
+## 第一次真实调用
+
+栈起来之后，从「进程在跑」到「真正调用成功」的完整步骤见
+[docs/usage.md](docs/usage.md)：怎么拿 Key、用 curl 走完
+`initialize → tools/list → tools/call`（允许与拒绝各一条）、用 MCP Inspector
+或 Claude Code 接入，以及调用后去审计页看留痕。
+
+最短路径：登录控制台 → Keys 签发一把 `restricted` Key → 带
+`Authorization: Bearer` 调 `/mcp` → 在审计页看到 `tool_call`。
+
 ## 测试分层
 
 | 命令 | 层 |
@@ -127,6 +137,7 @@ Redis/MQ 外部组件、备份 cron、Grafana/IM 告警、Cloudflare 任何形�
 ## 相关文档
 
 - `CONTEXT.md` — 术语表
+- `docs/usage.md` — 从启动到第一次真实调用：拿 Key、curl 握手、MCP 客户端接入与排障
 - `.agents/skills/project-guide/` — 技术栈、分层、测试、部署与运维规范
 - `docs/specs/2026-12-05-mcp-gateway-rebuild.md` — 重写 spec（US/AC/BOT）
 - `docs/course/README.md` — 13 站重写讲义
