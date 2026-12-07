@@ -91,6 +91,8 @@ export interface UpstreamRecord {
   timeoutMs: number;
   concurrency: number;
   lastStatus: string;
+  /** Whether encrypted upstream headers are stored; never expose the value. */
+  hasHeaders: boolean;
 }
 
 export interface ToolSnapshotRecord {

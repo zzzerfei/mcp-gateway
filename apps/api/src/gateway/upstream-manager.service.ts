@@ -3,12 +3,7 @@ import { ErrorCode, GatewayToolError } from "../common/errors.ts";
 import { logger } from "../common/logger.ts";
 import type { UpstreamRecord } from "../domain.ts";
 import { RegistryRepository } from "../repositories/registry-repository.ts";
-import { checkUpstreamUrlResolved, type OutboundPolicy } from "./ssrf.ts";
-
-interface JsonRpcResponse {
-  result?: { content?: unknown; isError?: boolean };
-  error?: { code: number; message: string };
-}
+import { UpstreamClientService } from "./upstream-client.service.ts";
 
 const FAILURE_LIMIT = 5;
 const PROBE_INTERVAL_MS = 30_000;
@@ -19,34 +14,16 @@ export class UpstreamManagerService implements OnModuleDestroy {
   private readonly nextProbe = new Map<string, number>();
   private readonly timer: NodeJS.Timeout;
 
-  constructor(private readonly repo: RegistryRepository) {
+  constructor(
+    private readonly repo: RegistryRepository,
+    private readonly client: UpstreamClientService,
+  ) {
     this.timer = setInterval(() => void this.probe(), PROBE_INTERVAL_MS);
     this.timer.unref();
   }
 
   onModuleDestroy(): void {
     clearInterval(this.timer);
-  }
-
-  private async policy(): Promise<OutboundPolicy> {
-    const [mode, allowed, allowPrivate] = await Promise.all([
-      this.repo.getSetting("outbound.mode"),
-      this.repo.getSetting("outbound.allowedCidrs"),
-      this.repo.getSetting("outbound.allowPrivateCidrs"),
-    ]);
-    return {
-      mode: mode === "allowlist" ? "allowlist" : "blocklist",
-      allowedCidrs: parseCidrs(allowed),
-      allowPrivateCidrs: parseCidrs(allowPrivate),
-    };
-  }
-
-  // SSRF is checked before connecting, after DNS resolution. Redirects are
-  // disabled at fetch level so a 30x cannot bypass the check.
-  private async assertSafe(url: string): Promise<void> {
-    const result = await checkUpstreamUrlResolved(url, await this.policy());
-    if (!result.ok)
-      throw new GatewayToolError(ErrorCode.FORBIDDEN, result.reason ?? "出站地址被拒绝");
   }
 
   private async upstream(name: string): Promise<UpstreamRecord> {
@@ -67,29 +44,15 @@ export class UpstreamManagerService implements OnModuleDestroy {
     timeoutMs: number,
   ): Promise<{ content?: unknown; isError?: boolean }> {
     const record = await this.upstream(upstreamName);
-    await this.assertSafe(record.url!);
-    const response = await this.fetchJson(
-      record.url!,
-      {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: originalName, arguments: args },
-      },
-      timeoutMs,
-    );
-    if (response.error) {
-      throw new GatewayToolError(ErrorCode.UPSTREAM_ERROR, response.error.message);
-    }
+    const result = await this.client.callTool(record, originalName, args, timeoutMs);
     this.clearFailures(upstreamName);
-    return response.result ?? {};
+    return result;
   }
 
   async healthCheck(name: string): Promise<boolean> {
     try {
       const record = await this.upstream(name);
-      await this.assertSafe(record.url!);
-      await this.fetchJson(record.url!, { jsonrpc: "2.0", id: 1, method: "ping" }, 5000);
+      await this.client.ping(record);
       this.clearFailures(name);
       await this.repo.setUpstreamStatus(name, "up", "");
       return true;
@@ -97,18 +60,6 @@ export class UpstreamManagerService implements OnModuleDestroy {
       await this.onFailure(name, error);
       return false;
     }
-  }
-
-  private async fetchJson(url: string, body: unknown, timeoutMs: number): Promise<JsonRpcResponse> {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) throw new Error(`upstream HTTP ${response.status}`);
-    return (await response.json()) as JsonRpcResponse;
   }
 
   private async onFailure(name: string, error: unknown): Promise<void> {
@@ -135,17 +86,5 @@ export class UpstreamManagerService implements OnModuleDestroy {
       if (Date.now() < (this.nextProbe.get(upstream.name) ?? 0)) continue;
       await this.healthCheck(upstream.name);
     }
-  }
-}
-
-function parseCidrs(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
   }
 }

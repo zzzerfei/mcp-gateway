@@ -46,6 +46,11 @@ createServer((req, res) => {
       case "tools/call":
         response = reply({ content: [{ type: "text", text: "mock ok" }], isError: false });
         break;
+      case "notifications/initialized":
+        // The SDK client sends this notification after initialize; it has no
+        // JSON-RPC response.
+        res.writeHead(202).end();
+        return;
       default:
         response = {
           jsonrpc: "2.0",

@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@app/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@nestjs/common": "^11.1.6",
     "@nestjs/core": "^11.1.6",
     "@nestjs/platform-express": "^11.1.6",
@@ -37,8 +38,8 @@
   "devDependencies": {
     "@nestjs/testing": "^11.1.6",
     "@types/express": "^5.0.3",
-    "@types/nodemailer": "^7.0.2",
     "@types/node": "^22.20.1",
+    "@types/nodemailer": "^7.0.2",
     "@types/pg": "^8.15.5",
     "@types/supertest": "^6.0.3",
     "drizzle-kit": "^0.31.10",
