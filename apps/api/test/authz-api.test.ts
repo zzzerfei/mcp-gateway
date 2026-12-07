@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiKeyService } from "../src/auth/apikey.service.ts";
 import { AuthService, type TokenPayload } from "../src/auth/auth.service.ts";
 import type { DomainUser } from "../src/domain.ts";
+import { UpstreamClientService } from "../src/gateway/upstream-client.service.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { RegistryRepository } from "../src/repositories/registry-repository.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
@@ -182,17 +183,9 @@ describe("AC-2 · admin 能运行网关，不能碰用户/角色/RBAC/设置/备
     );
     expect(denied.status).toBe(403);
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            result: { tools: [{ name: "read.echo", inputSchema: { type: "object" } }] },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-    );
+    vi.spyOn(app.get(UpstreamClientService), "listTools").mockResolvedValue([
+      { name: "read.echo", description: "", inputSchema: { type: "object" } },
+    ]);
     for (const role of ["owner", "admin"] as AdminRole[]) {
       const res = await send("post", "/api/upstreams", roles[role].cookie, {
         name: `${RUN.slice(-6)}${role.slice(0, 1)}`,

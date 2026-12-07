@@ -6,6 +6,8 @@ export const RegisterUpstreamSchema = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_-]{1,31}$/, "命名空间格式非法"),
   url: z.url(),
   sensitivity: z.enum(["normal", "high"]).default("normal"),
+  // Write-only: encrypted at rest and never echoed back by the admin API.
+  headers: z.record(z.string(), z.string()).optional(),
 });
 
 export const OverrideToolSchema = z.object({

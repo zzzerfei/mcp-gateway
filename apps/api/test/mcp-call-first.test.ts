@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { ApiKeyService } from "../src/auth/apikey.service.ts";
 import type { TokenPayload } from "../src/auth/auth.service.ts";
 import { loadConfig } from "../src/config.ts";
+import { UpstreamClientService } from "../src/gateway/upstream-client.service.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { RegistryRepository } from "../src/repositories/registry-repository.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
@@ -17,6 +18,7 @@ import { createTestApp, type TestApp } from "./test-app.ts";
 let harness: TestApp;
 let app: INestApplication;
 let restrictedKey: string;
+let upstreamClient: UpstreamClientService;
 
 const initialize = () => ({
   jsonrpc: "2.0",
@@ -25,20 +27,10 @@ const initialize = () => ({
   params: { protocolVersion: "2025-06-18", clientInfo: { name: "call-first-test" } },
 });
 
-function okUpstream(): Response {
-  return new Response(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      result: { content: [{ type: "text", text: "mock ok" }], isError: false },
-    }),
-    { status: 200, headers: { "content-type": "application/json" } },
-  );
-}
-
 beforeAll(async () => {
   harness = await createTestApp();
   app = harness.app;
+  upstreamClient = app.get(UpstreamClientService);
   const users = app.get(IdentityRepository);
   const owner = await users.findUserByEmail(loadConfig().bootstrapEmail);
   const restricted = await users.findUserByEmail("restricted@example.com");
@@ -78,7 +70,9 @@ afterAll(async () => {
 
 describe("BOT-2 · 新进程直接 tools/call，不依赖先前的 tools/list", () => {
   it("initialize 预热调用者规则后，已授权工具直接调用成功", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => okUpstream());
+    const callSpy = vi
+      .spyOn(upstreamClient, "callTool")
+      .mockResolvedValue({ content: [{ type: "text", text: "mock ok" }], isError: false });
     const server = app.getHttpServer();
     const init = await request(server)
       .post("/mcp")
@@ -103,11 +97,13 @@ describe("BOT-2 · 新进程直接 tools/call，不依赖先前的 tools/list", 
     expect(called.status).toBe(200);
     expect(called.body.result.isError).toBe(false);
     expect(JSON.stringify(called.body.result.content)).toContain("mock ok");
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(callSpy).toHaveBeenCalledTimes(1);
   });
 
   it("规则未覆盖的工具仍默认拒绝，且不会打到上游", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => okUpstream());
+    const callSpy = vi
+      .spyOn(upstreamClient, "callTool")
+      .mockResolvedValue({ content: [{ type: "text", text: "mock ok" }], isError: false });
     const server = app.getHttpServer();
     const init = await request(server)
       .post("/mcp")
@@ -129,6 +125,6 @@ describe("BOT-2 · 新进程直接 tools/call，不依赖先前的 tools/list", 
     expect(forbidden.status).toBe(200);
     expect(forbidden.body.result.isError).toBe(true);
     expect(JSON.stringify(forbidden.body.result.content)).toContain("FORBIDDEN");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(callSpy).not.toHaveBeenCalled();
   });
 });

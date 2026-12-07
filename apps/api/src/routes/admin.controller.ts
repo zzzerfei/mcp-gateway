@@ -13,14 +13,17 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { encryptJson } from "../auth/crypto.ts";
 import { RequireCapability, RolesGuard } from "../auth/authorization.ts";
 import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import type { TokenPayload } from "../auth/auth.service.ts";
 import { RbacService } from "../auth/rbac.service.ts";
+import { ErrorCode, GatewayToolError } from "../common/errors.ts";
+import { type AppConfig, CONFIG } from "../config.ts";
 import type { UpstreamRecord } from "../domain.ts";
 import { ToolRegistryService, type ToolDef } from "../gateway/registry.service.ts";
-import { checkUpstreamUrlResolved } from "../gateway/ssrf.ts";
+import { UpstreamClientService } from "../gateway/upstream-client.service.ts";
 import { ChangeLogService } from "../governance/change-log.service.ts";
 import type { GovernanceState } from "../governance/state.ts";
 import { GOVERNANCE_STATE } from "../governance/tokens.ts";
@@ -38,6 +41,8 @@ export class AdminController {
     private readonly registry: ToolRegistryService,
     private readonly rbac: RbacService,
     private readonly changes: ChangeLogService,
+    private readonly upstreamClient: UpstreamClientService,
+    @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(GOVERNANCE_STATE) private readonly state: GovernanceState,
   ) {}
 
@@ -94,43 +99,27 @@ export class AdminController {
     @Body() dto: RegisterUpstreamDto,
     @CurrentUser() user: TokenPayload,
   ): Promise<{ name: string; tools: number }> {
-    const policy = {
-      mode:
-        ((await this.registryRepo.getSetting("outbound.mode")) ?? "blocklist") === "allowlist"
-          ? ("allowlist" as const)
-          : ("blocklist" as const),
-      allowedCidrs: parseCidrs(await this.registryRepo.getSetting("outbound.allowedCidrs")),
-      allowPrivateCidrs: parseCidrs(
-        await this.registryRepo.getSetting("outbound.allowPrivateCidrs"),
-      ),
-    };
-    const safe = await checkUpstreamUrlResolved(dto.url, policy);
-    if (!safe.ok) throw new ForbiddenException(safe.reason ?? "出站地址被拒绝");
-
-    let response: Awaited<ReturnType<typeof fetch>>;
+    let tools: ToolDef[];
     try {
-      response = await fetch(dto.url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
-      // A network failure belongs to the upstream, not to this API.
-      throw new BadGatewayException("上游不可达");
-    }
-    if (!response.ok) throw new BadGatewayException(`上游 HTTP ${response.status}`);
-
-    let payload: { result?: { tools?: ToolDef[] } };
-    try {
-      payload = (await response.json()) as { result?: { tools?: ToolDef[] } };
-    } catch {
-      throw new BadGatewayException("上游响应不是 JSON");
+      tools = await this.upstreamClient.listTools(dto.url, dto.headers ?? {});
+    } catch (error) {
+      if (error instanceof GatewayToolError && error.code === ErrorCode.FORBIDDEN) {
+        throw new ForbiddenException(error.safeMessage);
+      }
+      throw new BadGatewayException("上游不可达或响应非法");
     }
 
-    await this.registryRepo.upsertUpstream(dto.name, dto.url, dto.sensitivity);
-    await this.registry.refreshUpstream(dto.name, payload.result?.tools ?? [], dto.sensitivity);
+    // undefined keeps existing headers; an explicit empty object clears them.
+    const headersEnc =
+      dto.headers === undefined
+        ? undefined
+        : Object.keys(dto.headers).length > 0
+          ? encryptJson(this.config.encryptionSecret, dto.headers)
+          : null;
+
+    await this.registryRepo.upsertUpstream(dto.name, dto.url, dto.sensitivity, headersEnc);
+    await this.upstreamClient.closeUpstream(dto.name);
+    await this.registry.refreshUpstream(dto.name, tools, dto.sensitivity);
     await this.changes.record({
       ts: Date.now(),
       actor: user.email,
@@ -139,11 +128,11 @@ export class AdminController {
       targetId: dto.name,
       action: "create",
       before: null,
-      after: { name: dto.name, url: dto.url, tools: payload.result?.tools?.length ?? 0 },
+      after: { name: dto.name, url: dto.url, tools: tools.length },
       diffSummary: `register ${dto.name}`,
     });
     this.state.broadcast("message", LIST_CHANGED);
-    return { name: dto.name, tools: payload.result?.tools?.length ?? 0 };
+    return { name: dto.name, tools: tools.length };
   }
 
   @Delete("upstreams/:name")
@@ -157,6 +146,7 @@ export class AdminController {
     if (!existing) return { ok: false };
     await this.registryRepo.setUpstreamEnabled(name, false);
     await this.registry.removeUpstream(name);
+    await this.upstreamClient.closeUpstream(name);
     await this.changes.record({
       ts: Date.now(),
       actor: user.email,
@@ -170,17 +160,5 @@ export class AdminController {
     });
     this.state.broadcast("message", LIST_CHANGED);
     return { ok: true };
-  }
-}
-
-function parseCidrs(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const value: unknown = JSON.parse(raw);
-    return Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
   }
 }
