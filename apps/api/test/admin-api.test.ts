@@ -5,12 +5,14 @@ import { ApiKeyService } from "../src/auth/apikey.service.ts";
 import { AuthService, type TokenPayload } from "../src/auth/auth.service.ts";
 import { IdentityRepository } from "../src/repositories/identity-repository.ts";
 import { RegistryRepository } from "../src/repositories/registry-repository.ts";
+import { startStrictUpstream, type StrictUpstream } from "./strict-upstream.ts";
 import { createTestApp, type TestApp } from "./test-app.ts";
 
 let harness: TestApp;
 let app: INestApplication;
 let cookie: string[];
 let mcwKey: string;
+let mockUpstream: StrictUpstream;
 
 beforeAll(async () => {
   harness = await createTestApp();
@@ -47,35 +49,26 @@ beforeAll(async () => {
   await app
     .get(RegistryRepository)
     .setSetting("outbound.allowPrivateCidrs", '["127.0.0.1/32"]', "test");
+  mockUpstream = await startStrictUpstream({
+    tools: [
+      { name: "customer.get", description: "get", inputSchema: { type: "object" } },
+      { name: "secret.token", description: "secret", inputSchema: { type: "object" } },
+    ],
+  });
 });
 
 afterAll(async () => {
   vi.restoreAllMocks();
+  if (mockUpstream) await mockUpstream.close();
   if (harness) await harness.close();
 });
 
 describe("AC-13 · 注册上游 → 命名空间工具 → 下线单个工具", () => {
   it("注册 mock 上游后工具目录出现 mock__*，下线后 tools/call 返回 TOOL_NOT_FOUND", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            result: {
-              tools: [
-                { name: "customer.get", description: "get", inputSchema: { type: "object" } },
-                { name: "secret.token", description: "secret", inputSchema: { type: "object" } },
-              ],
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-    );
     const registered = await request(app.getHttpServer())
       .post("/api/upstreams")
       .set("Cookie", cookie)
-      .send({ name: "mock", url: "http://127.0.0.1:8788/mcp", sensitivity: "normal" });
+      .send({ name: "mock", url: mockUpstream.url, sensitivity: "normal" });
     expect(registered.status).toBe(201);
     expect(registered.body.tools).toBe(2);
 
@@ -113,6 +106,84 @@ describe("AC-13 · 注册上游 → 命名空间工具 → 下线单个工具", 
     expect(called.status).toBe(200);
     expect(called.body.result.isError).toBe(true);
     expect(JSON.stringify(called.body.result.content)).toContain("TOOL_NOT_FOUND");
+  });
+
+  it("注册带鉴权、要求 session 且返回 SSE 的上游，并能通过网关调用", async () => {
+    const strict = await startStrictUpstream({
+      token: "test-token",
+      tools: [
+        {
+          name: "echo",
+          description: "echo text",
+          inputSchema: { type: "object", properties: { text: { type: "string" } } },
+        },
+      ],
+    });
+    try {
+      const registered = await request(app.getHttpServer())
+        .post("/api/upstreams")
+        .set("Cookie", cookie)
+        .send({
+          name: "strict",
+          url: strict.url,
+          sensitivity: "normal",
+          headers: { Authorization: "Bearer test-token" },
+        });
+      expect(registered.status).toBe(201);
+      expect(registered.body.tools).toBe(1);
+
+      const upstreams = await request(app.getHttpServer())
+        .get("/api/upstreams")
+        .set("Cookie", cookie);
+      const strictRecord = upstreams.body.find((item: { name: string }) => item.name === "strict");
+      expect(strictRecord.hasHeaders).toBe(true);
+      expect(JSON.stringify(strictRecord)).not.toContain("test-token");
+
+      const init = await request(app.getHttpServer())
+        .post("/mcp")
+        .set("Authorization", `Bearer ${mcwKey}`)
+        .send({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18" },
+        });
+      const sessionId = init.headers["mcp-session-id"];
+
+      const first = await request(app.getHttpServer())
+        .post("/mcp")
+        .set("Authorization", `Bearer ${mcwKey}`)
+        .set("Mcp-Session-Id", sessionId)
+        .send({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "strict__echo", arguments: { text: "hello" } },
+        });
+      expect(first.status).toBe(200);
+      expect(first.body.result.isError).toBe(false);
+      expect(JSON.stringify(first.body.result.content)).toContain("strict ok: hello");
+
+      const second = await request(app.getHttpServer())
+        .post("/mcp")
+        .set("Authorization", `Bearer ${mcwKey}`)
+        .set("Mcp-Session-Id", sessionId)
+        .send({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: { name: "strict__echo", arguments: { text: "again" } },
+        });
+      expect(second.status).toBe(200);
+
+      // Registration used one transient client; the two calls reuse one session.
+      expect(strict.initializations).toBe(2);
+      expect(strict.authorizations).toContain("Bearer test-token");
+      expect(strict.calls.map((call) => call.name)).toEqual(["echo", "echo"]);
+    } finally {
+      await request(app.getHttpServer()).delete("/api/upstreams/strict").set("Cookie", cookie);
+      await strict.close();
+    }
   });
 
   it("SSRF 拒绝返回 403 而不是 500，且不写库", async () => {

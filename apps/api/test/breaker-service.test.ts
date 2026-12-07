@@ -25,6 +25,7 @@ function upstream(name: string): UpstreamRecord {
     timeoutMs: 20_000,
     concurrency: 20,
     lastStatus: "unknown",
+    hasHeaders: false,
   };
 }
 

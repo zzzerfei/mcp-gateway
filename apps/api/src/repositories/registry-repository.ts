@@ -130,8 +130,21 @@ export class RegistryRepository {
     return rows.map((row) => this.toUpstream(row));
   }
 
-  async upsertUpstream(name: string, url: string, sensitivity: "normal" | "high"): Promise<void> {
+  async upsertUpstream(
+    name: string,
+    url: string,
+    sensitivity: "normal" | "high",
+    headersEnc?: string | null,
+  ): Promise<void> {
     const now = Date.now();
+    const update: Partial<typeof upstreams.$inferInsert> = {
+      url,
+      sensitivity,
+      enabled: 1,
+      updatedAt: now,
+    };
+    // undefined means "keep the existing headers"; null means "clear them".
+    if (headersEnc !== undefined) update.headersEnc = headersEnc;
     await this.db
       .insert(upstreams)
       .values({
@@ -140,6 +153,7 @@ export class RegistryRepository {
         transport: "http",
         url,
         sensitivity,
+        headersEnc: headersEnc ?? null,
         enabled: 1,
         lastStatus: "unknown",
         createdAt: now,
@@ -147,8 +161,17 @@ export class RegistryRepository {
       })
       .onConflictDoUpdate({
         target: upstreams.name,
-        set: { url, sensitivity, enabled: 1, updatedAt: now },
+        set: update,
       });
+  }
+
+  async headersEncFor(name: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ headersEnc: upstreams.headersEnc })
+      .from(upstreams)
+      .where(eq(upstreams.name, name))
+      .limit(1);
+    return row?.headersEnc ?? null;
   }
 
   async setUpstreamStatus(name: string, status: string, error: string): Promise<void> {
@@ -177,6 +200,7 @@ export class RegistryRepository {
       timeoutMs: row.timeoutMs,
       concurrency: row.concurrency,
       lastStatus: row.lastStatus,
+      hasHeaders: row.headersEnc !== null,
     };
   }
 
