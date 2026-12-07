@@ -114,6 +114,34 @@ describe("AC-13 · 注册上游 → 命名空间工具 → 下线单个工具", 
     expect(called.body.result.isError).toBe(true);
     expect(JSON.stringify(called.body.result.content)).toContain("TOOL_NOT_FOUND");
   });
+
+  it("SSRF 拒绝返回 403 而不是 500，且不写库", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/upstreams")
+      .set("Cookie", cookie)
+      .send({ name: "ssrf-probe", url: "http://10.0.0.1:8788/mcp", sensitivity: "normal" });
+
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.body)).toContain("内网");
+    const upstreams = await app.get(RegistryRepository).listUpstreams();
+    expect(upstreams.some((upstream) => upstream.name === "ssrf-probe")).toBe(false);
+  });
+
+  it("上游不可达返回 502 而不是 500", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("connection refused"));
+
+    const res = await request(app.getHttpServer())
+      .post("/api/upstreams")
+      .set("Cookie", cookie)
+      .send({
+        name: "unreachable-probe",
+        url: "http://127.0.0.1:8788/mcp",
+        sensitivity: "normal",
+      });
+
+    expect(res.status).toBe(502);
+    expect(JSON.stringify(res.body)).toContain("上游");
+  });
 });
 
 describe("AC-17 · 双通道 Guard", () => {
