@@ -2,6 +2,7 @@ import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { logger } from "../common/logger.ts";
 import type { ToolOverrideRecord, ToolSnapshotRecord } from "../domain.ts";
 import { RegistryRepository } from "../repositories/registry-repository.ts";
+import { normalizeToolInputSchema } from "./tool-schema.ts";
 
 export interface ToolDef {
   name: string;
@@ -97,7 +98,7 @@ export class ToolRegistryService implements OnModuleInit {
           name: tool.name,
           title: tool.title ?? "",
           description: override?.description ?? tool.description ?? "",
-          inputSchema: tool.inputSchema ?? {},
+          inputSchema: normalizeToolInputSchema(tool.inputSchema),
         },
         rawDescription: tool.description ?? "",
         enabled: override ? override.enabled : true,
@@ -109,7 +110,7 @@ export class ToolRegistryService implements OnModuleInit {
       tools.map((tool) => ({
         name: tool.name,
         description: tool.description ?? "",
-        inputSchema: JSON.stringify(tool.inputSchema ?? {}),
+        inputSchema: JSON.stringify(normalizeToolInputSchema(tool.inputSchema)),
       })),
       now,
     );
@@ -147,7 +148,7 @@ export class ToolRegistryService implements OnModuleInit {
       out.push({
         name: entry.fullName,
         description: entry.def.description ?? "",
-        inputSchema: entry.def.inputSchema ?? { type: "object", properties: {} },
+        inputSchema: normalizeToolInputSchema(entry.def.inputSchema),
       });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));

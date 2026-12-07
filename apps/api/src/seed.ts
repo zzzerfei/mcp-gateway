@@ -216,7 +216,8 @@ export async function seed(databaseUrl?: string): Promise<void> {
             originalName: tool,
             title: "",
             description: `${upstream.name} ${tool} (mock)`,
-            inputSchema: "{}",
+            // MCP clients validate this and require a JSON Schema object.
+            inputSchema: JSON.stringify({ type: "object", properties: {} }),
             firstSeenAt: now,
             lastSeenAt: now,
           })),
