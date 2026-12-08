@@ -20,8 +20,10 @@ import { JwtGuard } from "../auth/guards.ts";
 import type { TokenPayload } from "../auth/auth.service.ts";
 import { RbacService } from "../auth/rbac.service.ts";
 import type { ServiceResult } from "../common/errors.ts";
-import type { UpstreamRecord } from "../domain.ts";
+import type { Caller, UpstreamRecord } from "../domain.ts";
 import { ToolRegistryService } from "../gateway/registry.service.ts";
+import { GatewayRouterService } from "../gateway/router.service.ts";
+import { AuditService } from "../governance/audit.service.ts";
 import {
   type RegisterUpstreamResult,
   type TestUpstreamResult,
@@ -31,6 +33,8 @@ import { ChangeLogService } from "../governance/change-log.service.ts";
 import type { GovernanceState } from "../governance/state.ts";
 import { GOVERNANCE_STATE } from "../governance/tokens.ts";
 import {
+  CallToolDto,
+  CallToolResultDto,
   OverrideToolDto,
   PreviewRulesDto,
   RegisterUpstreamDto,
@@ -51,6 +55,8 @@ export class AdminController {
     private readonly rbac: RbacService,
     private readonly changes: ChangeLogService,
     private readonly upstreamAdmin: UpstreamAdminService,
+    private readonly router: GatewayRouterService,
+    private readonly audit: AuditService,
     @Inject(GOVERNANCE_STATE) private readonly state: GovernanceState,
   ) {}
 
@@ -58,6 +64,54 @@ export class AdminController {
   @RequireCapability("tools:read")
   tools(): Array<{ name: string; description: string; inputSchema: unknown }> {
     return this.registry.listFor(new Set(this.registry.allToolNames()));
+  }
+
+  // The console's tool playground. It goes through the same governance chain as
+  // /mcp, but the identity comes from the console JWT instead of an API key;
+  // a negative keyId keeps the rate-limit bucket from colliding with real keys.
+  @Post("tools/:name/call")
+  @RequireCapability("tools:call")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({
+    type: CallToolResultDto,
+    description: "工具调用结果；错误以 isError + errorCode 返回",
+  })
+  async callTool(
+    @Param("name") name: string,
+    @Body() dto: CallToolDto,
+    @CurrentUser() user: TokenPayload,
+  ): Promise<{
+    content: unknown;
+    isError: boolean;
+    errorCode: string | null;
+    requestId: string;
+    durationMs: number;
+  }> {
+    const requestId = this.audit.newRequestId();
+    const startedAt = Date.now();
+    // /mcp loads rules during initialize; a console call can be the first
+    // request for this role, so warm the same cache before routeCall.
+    await this.rbac.loadRules(user.toolRole);
+    const caller: Caller = {
+      keyId: -user.sub,
+      userId: user.sub,
+      keyPrefix: "console",
+      userName: user.email,
+      toolRole: user.toolRole,
+      profile: "console",
+    };
+    const result = await this.router.routeCall(name, dto.arguments, caller, {
+      requestId,
+      channel: "console",
+      clientInfo: `console:${user.email}`,
+    });
+    return {
+      content: result.content ?? [],
+      isError: result.isError ?? false,
+      errorCode: result.errorCode ?? null,
+      requestId,
+      durationMs: Date.now() - startedAt,
+    };
   }
 
   @Post("tools/:name/override")

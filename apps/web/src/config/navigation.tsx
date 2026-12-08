@@ -3,12 +3,13 @@
 // from mocks/navigation.tsx so the fixture and the app cannot drift.
 //
 // DESIGN.md §6 defines the two zones and their order:
-//   运行 (runtime)    仪表盘 / 上游服务 / 工具目录 / API Key / 审计日志
+//   运行 (runtime)    仪表盘 / 上游服务 / 工具目录 / 工具调用 / API Key / 审计日志
 //   治理 (governance) 权限矩阵 / 用户 / 变更记录 / 数据报表 / 熔断事件 / 数据库备份
-// That is eleven entries; the 用户 entry is absent for a viewer because
-// `users:read` is admin-only. Every entry names the capability the route
-// enforces, and `navZonesForRole` asks the shared `can()` — the same function
-// the server guard uses, so a missing button and a 403 cannot disagree.
+// That is twelve entries; 用户 is absent for a viewer because `users:read` is
+// admin-only, and 工具调用 is absent because `tools:call` is runtime-admin.
+// Every entry names the capability the route enforces, and `navZonesForRole`
+// asks the shared `can()` — the same function the server guard uses, so a
+// missing button and a 403 cannot disagree.
 
 import { type AdminAction, type AdminRole, can } from "@app/shared";
 import {
@@ -19,6 +20,7 @@ import {
   FiKey,
   FiList,
   FiMenu,
+  FiPlay,
   FiServer,
   FiShield,
   FiTool,
@@ -34,6 +36,7 @@ export type GatewayPath =
   | "/"
   | "/upstreams"
   | "/tools"
+  | "/tool-console"
   | "/permissions"
   | "/users"
   | "/keys"
@@ -91,6 +94,14 @@ export const GATEWAY_NAV_ITEMS: GatewayNavItem[] = [
     zone: "runtime",
     action: "tools:read",
     icon: <FiTool />,
+  },
+  {
+    id: "tool-console",
+    label: "工具调用",
+    path: "/tool-console",
+    zone: "runtime",
+    action: "tools:call",
+    icon: <FiPlay />,
   },
   {
     id: "keys",

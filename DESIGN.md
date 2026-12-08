@@ -432,7 +432,7 @@ components:
 
 本次在 Obsidian Glass 上只增量更新以下部分；全量 token 见 §1，不重排。
 
-- **双区导航**：侧栏分「运行」（仪表盘 / 上游 / 工具 / Key / 审计）与「治理」（权限矩阵 / 用户 / 变更 / 报表 / 熔断 / 备份）。owner 两区全权；admin 运行区可写、治理区只读；viewer 两区只读，且不显示「用户」入口。
+- **双区导航**：侧栏分「运行」（仪表盘 / 上游 / 工具 / 工具调用 / Key / 审计）与「治理」（权限矩阵 / 用户 / 变更 / 报表 / 熔断 / 备份）。owner 两区全权；admin 运行区可写、治理区只读；viewer 两区只读，且不显示「用户」「工具调用」入口。
 - **Users 页**：390px 用户列表 + 弹性详情，64px 行高；邮箱等宽字体、超长截断 + Tooltip；owner 显示「邀请用户」与行操作，admin 隐藏邀请/编辑，viewer 直访走 403。邀请用右侧 Drawer（足不出户），发送后列表即时插入新用户。
 - **角色/只读 badge**：`RoleBadge` 的 owner/admin/viewer/readonly 四变体，1px outline capsule，9999px 圆角；`Tag.readonly` 使用 dashed 边框；颜色只做辅助，文本必须同时出现。
 - **403 / demo**：`ForbiddenState` 用错误色左线 + 锁图标 + 返回仪表盘；`DemoAccountCard` 仅在 `DEMO_MODE=true` 时出现在登录页，dashed 边框区分于正式登录卡。

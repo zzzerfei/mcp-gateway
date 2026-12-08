@@ -23,6 +23,7 @@ export type AdminAction =
   | "upstreams:write"
   | "tools:read"
   | "tools:write"
+  | "tools:call"
   | "keys:read"
   | "keys:issue"
   | "keys:revoke"
@@ -48,6 +49,7 @@ export const ADMIN_ACTIONS: readonly AdminAction[] = [
   "upstreams:write",
   "tools:read",
   "tools:write",
+  "tools:call",
   "keys:read",
   "keys:issue",
   "keys:revoke",
@@ -79,6 +81,7 @@ const ADMIN_READS: readonly AdminAction[] = ["users:read"];
 const RUNTIME_WRITES: readonly AdminAction[] = [
   "upstreams:write",
   "tools:write",
+  "tools:call",
   "keys:issue",
   "keys:revoke",
   "keys:rotate",

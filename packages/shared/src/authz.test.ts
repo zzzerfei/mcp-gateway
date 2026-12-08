@@ -30,6 +30,7 @@ const ADMIN_READS: AdminAction[] = ["users:read"];
 const RUNTIME_WRITES: AdminAction[] = [
   "upstreams:write",
   "tools:write",
+  "tools:call",
   "keys:issue",
   "keys:revoke",
   "keys:rotate",

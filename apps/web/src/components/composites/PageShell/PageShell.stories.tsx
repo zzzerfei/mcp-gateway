@@ -120,10 +120,10 @@ export const DesktopLight: Story = {
     const nav = canvas.getByRole("navigation", { name: "主导航" });
     const aside = canvasElement.querySelector("aside") as HTMLElement;
 
-    // AC-UI-1: 248px rail, two zones and eleven Chinese destinations, title +
+    // AC-UI-1: 248px rail, two zones and twelve Chinese destinations, title +
     // health + user + logout. The topbar title and the page h1 coexist.
     await expect(getComputedStyle(aside).width).toBe("248px");
-    await expect(within(nav).getAllByRole("button")).toHaveLength(11);
+    await expect(within(nav).getAllByRole("button")).toHaveLength(12);
     await expect(within(nav).getByText("运行")).toBeVisible();
     await expect(within(nav).getByText("治理")).toBeVisible();
     // Admin's governance zone is read-only and says so in words.

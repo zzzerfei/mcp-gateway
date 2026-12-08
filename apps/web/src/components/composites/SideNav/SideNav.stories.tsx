@@ -64,9 +64,9 @@ export const Expanded: Story = {
     const canvas = within(canvasElement);
     const nav = canvas.getByRole("navigation", { name: "主导航" });
 
-    // Eleven desktop destinations, all named (the role-visible set is filtered
+    // Twelve desktop destinations, all named (the role-visible set is filtered
     // by the shell; this story pins the full owner list).
-    await expect(within(nav).getAllByRole("button")).toHaveLength(11);
+    await expect(within(nav).getAllByRole("button")).toHaveLength(12);
     await expect(canvas.getByText("MCP 网关")).toBeVisible();
     await expect(canvas.getByText("治理控制台 v2.0")).toBeVisible();
   },
@@ -78,7 +78,7 @@ export const TwoZonesAdmin: Story = {
     const canvas = within(canvasElement);
     const nav = canvas.getByRole("navigation", { name: "主导航" });
 
-    await expect(within(nav).getAllByRole("button")).toHaveLength(11);
+    await expect(within(nav).getAllByRole("button")).toHaveLength(12);
     await expect(within(nav).getByText("运行")).toBeVisible();
     await expect(within(nav).getByText("治理")).toBeVisible();
     // Admin: runtime writable, governance read-only.
