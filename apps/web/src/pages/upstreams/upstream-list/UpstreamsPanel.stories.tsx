@@ -149,7 +149,19 @@ export const ViewerReadOnly: Story = {
   args: { canWrite: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+
+    // AC-23: no write affordance is rendered for a viewer.
     await expect(canvas.queryByRole("button", { name: "新增上游" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^刷新工具 / })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^编辑 / })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^下线 / })).toBeNull();
+
+    // ...but the read-only detail drawer stays reachable.
+    await userEvent.click(canvas.getByRole("button", { name: "详情 mslearn" }));
+    const dialog = await screen.findByRole("dialog");
+    await expect(within(dialog).getByText("https://learn.microsoft.com/api/mcp")).toBeVisible();
+    await expect(within(dialog).queryByRole("button", { name: "测试连接" })).toBeNull();
+    await expect(within(dialog).queryByRole("button", { name: "编辑" })).toBeNull();
   },
 };
 

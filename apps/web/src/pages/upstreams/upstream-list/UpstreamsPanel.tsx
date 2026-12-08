@@ -79,16 +79,23 @@ function rowMenu(
   },
   canWrite: boolean,
 ) {
-  if (!canWrite) return null;
+  const detail = (
+    <IconButton
+      label={`详情 ${row.name}`}
+      icon={<FiInfo aria-hidden />}
+      size="sm"
+      onClick={(event) => handlers.onDetail(event.currentTarget)}
+    />
+  );
+
+  // AC-23: viewers can read the detail drawer; every write affordance is
+  // absent, not disabled. Without this branch the drawer is unreachable for
+  // a viewer because the row itself is not clickable.
+  if (!canWrite) return <span className="flex items-center gap-1">{detail}</span>;
 
   return (
     <span className="flex items-center gap-1">
-      <IconButton
-        label={`详情 ${row.name}`}
-        icon={<FiInfo aria-hidden />}
-        size="sm"
-        onClick={(event) => handlers.onDetail(event.currentTarget)}
-      />
+      {detail}
       {row.enabled ? (
         <>
           <IconButton
