@@ -29,12 +29,15 @@ async function getUpstream(name: string): Promise<UpstreamRecord | undefined> {
   return (res.body as UpstreamRecord[]).find((row) => row.name === name);
 }
 
-async function changeCount(): Promise<number> {
+async function changeCount(targetId: string): Promise<number> {
   const res = await request(server())
     .get("/api/changes?targetType=upstream&limit=200")
     .set("Cookie", ownerCookie);
   expect(res.status).toBe(200);
-  return res.body.total as number;
+  // Count only this candidate's changes: other test files run in parallel and
+  // may register their own upstreams, which would otherwise move a global total.
+  const items = res.body.items as Array<{ targetId: string }>;
+  return items.filter((item) => item.targetId === targetId).length;
 }
 
 beforeAll(async () => {
@@ -309,7 +312,7 @@ describe("headers 校验（AC-6 / AC-21）", () => {
 describe("POST /api/upstreams/test · 只测不存（AC-9 / AC-10）", () => {
   it("返回工具数与耗时，不写快照、不写 change_log、不创建上游（AC-9）", async () => {
     const toolsBefore = await request(server()).get("/api/tools").set("Cookie", ownerCookie);
-    const changesBefore = await changeCount();
+    const changesBefore = await changeCount("route-candidate");
 
     const res = await request(server())
       .post("/api/upstreams/test")
@@ -326,7 +329,7 @@ describe("POST /api/upstreams/test · 只测不存（AC-9 / AC-10）", () => {
 
     const toolsAfter = await request(server()).get("/api/tools").set("Cookie", ownerCookie);
     expect(toolsAfter.body).toEqual(toolsBefore.body);
-    expect(await changeCount()).toBe(changesBefore);
+    expect(await changeCount("route-candidate")).toBe(changesBefore);
     expect(await getUpstream("route-candidate")).toBeUndefined();
   });
 
