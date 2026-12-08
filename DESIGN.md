@@ -107,10 +107,10 @@ components:
       sizes: [md]
       states: [selected]
     Tag:
-      description: "状态标签；在线/下线/敏感/健康/降级/熔断；readonly 用于查看者/只读角色。"
-      variants: [neutral, success, warning, danger, info, outline, readonly]
+      description: "状态标签；在线/下线/敏感/健康/降级/熔断；signal 变体用 status 1 级底 + 6 级字；readonly 用于查看者/只读角色。"
+      variants: [neutral, success, warning, danger, info, outline, readonly, signal]
       sizes: [sm, md]
-      states: [default]
+      states: [default, healthy, degraded, breaker, offline, unknown]
     Tooltip:
       description: "长文本与截断名称的全称提示；只读。"
       variants: [text, rich]
@@ -132,7 +132,7 @@ components:
       description: "数据表格；数字右对齐，长文本截断 + Tooltip。"
       variants: [default, compact]
       sizes: [md]
-      states: [row-hover, row-selected, row-alert]
+      states: [row-hover, row-selected, row-alert, row-signal]
     Pagination:
       description: "分页；simple 只留上一页/下一页，full 带页码。"
       variants: [simple, full]
@@ -165,7 +165,7 @@ components:
       states: [default]
     StatusDot:
       description: "健康度圆点；颜色 + 文本同时出现，不只靠颜色。"
-      variants: [healthy, degraded, breaker, offline]
+      variants: [healthy, degraded, breaker, offline, unknown]
       sizes: [sm]
       states: [default]
   composites:
@@ -377,6 +377,25 @@ components:
       sizes: [md]
       states: [enabled, disabled]
       radius: "rounded.md"
+    CredentialsBadge:
+      description: "上游凭据徽章：已配置 / 未配置；已配置用 info 1 级底 + info 6 级字 + 锁图标。"
+      variants: [outline, signal]
+      sizes: [sm]
+      states: [configured, unconfigured]
+      radius: "rounded.full"
+    HeadersEditor:
+      description: "上游认证头编辑器：多行 key/value、密码遮罩、显示/隐藏；编辑已有凭据时保持/替换/清除三态；origin 变化时禁用保持。"
+      variants: [default, compact]
+      sizes: [sm, md]
+      modes: [keep, replace, clear]
+      states: [default, error, disabled, testing]
+      radius: "rounded.sm"
+    UpstreamDetailDrawer:
+      description: "上游详情抽屉：可用性 / 凭据 / breaker 时间线 / 最近错误；动作只留测试连接与编辑，下线/恢复在行操作。"
+      variants: [default, signal]
+      sizes: [md]
+      states: [default, loading, error]
+      radius: "rounded.lg"
 ---
 
 # MCP 网关 · Obsidian Glass (黑曜玻璃)
@@ -419,3 +438,15 @@ components:
 - **403 / demo**：`ForbiddenState` 用错误色左线 + 锁图标 + 返回仪表盘；`DemoAccountCard` 仅在 `DEMO_MODE=true` 时出现在登录页，dashed 边框区分于正式登录卡。
 - **空/慢/错**：搜索无结果用 `EmptyState`（文案 + 清除筛选）；加载用 `Skeleton` 行；失败用 `ErrorBanner` + 重试，保留页面结构。
 - **亮暗两套**：V1 暗色为默认，亮色复用 §1 的 light token；角色/只读/403 的对比度均 ≥4.5:1，不引入第二套品牌色。
+
+## 7. 上游补全增量（V2 · Signal Grid）
+
+本次在 Obsidian Glass 上只增量更新以下部分；全量 token 见 §1，**不新增 token**。
+
+- **状态信号**：`StatusDot` 增加 `unknown`；`Tag` 增加 `signal` 变体，用 `colors.status.*` 的 1 级底 + 6 级字（success/warning/error/neutral），状态文本始终出现，不只靠颜色。
+- **表格**：`Table` 增加 `row-signal` 状态，行左 3px 状态轨；行高 50px，表头 30px；数字右对齐、等宽。
+- **凭据**：`CredentialsBadge` 的 `signal` 变体用 `colors.status.info.1` 底 + `info.6` 字 + 锁图标；未配置保持中性 outline。
+- **编辑**：`HeadersEditor` 增加 `compact` 变体；多行 key/value、密码遮罩、显示/隐藏；编辑已有凭据时保持/替换/清除三态；origin（协议 + 主机 + 端口）变化时禁用「保持不变」。
+- **抽屉**：`UpstreamDetailDrawer` 的 `signal` 变体，包含 breaker 5 点时间线（closed/half-open/open）与最近错误；动作只留「测试连接」「编辑」，下线/恢复留在行操作。
+- **空/慢/错**：空态用 `EmptyState` + 引导按钮；加载用 `Skeleton` 表格行；错误用 `ErrorBanner` + 重试；长上游名截断 + Tooltip 全称。
+- **亮暗两套**：不新增 token，亮暗沿用 §1；状态芯片的 1 级底 / 6 级字在亮暗两套下分别取 `colors.status.*` 的 light/dark 值，正文对比度 ≥4.5:1。
