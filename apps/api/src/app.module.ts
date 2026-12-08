@@ -10,6 +10,7 @@ import { CONFIG, loadConfig } from "./config.ts";
 import { DatabaseModule } from "./db/database.module.ts";
 import { ToolRegistryService } from "./gateway/registry.service.ts";
 import { GatewayRouterService } from "./gateway/router.service.ts";
+import { UpstreamAdminService } from "./gateway/upstream-admin.service.ts";
 import { UpstreamClientService } from "./gateway/upstream-client.service.ts";
 import { UpstreamManagerService } from "./gateway/upstream-manager.service.ts";
 import { AuditQueryService } from "./governance/audit-query.service.ts";
@@ -82,6 +83,7 @@ class ConfigModule {}
     ToolRegistryService,
     UpstreamClientService,
     UpstreamManagerService,
+    UpstreamAdminService,
     GatewayRouterService,
     AuditService,
     AuditQueryService,

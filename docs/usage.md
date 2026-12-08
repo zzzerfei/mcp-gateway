@@ -311,8 +311,9 @@ POST /api/upstreams
 `GET /api/upstreams` 只返回 `hasHeaders: true/false`，不会返回明文；
 `headers` 用 `ENCRYPTION_SECRET` 加密后存库，轮换这个 secret 会让旧 headers 无法解密。
 
-> 当前管理台的 Upstreams 表单还没有 headers 输入框；带鉴权的上游暂用上面的 API 注册。
-> 公开上游（如 Microsoft Learn）可以直接用页面表单。
+> 管理台的 Upstreams 表单已支持 headers 编辑与「测试连接」。编辑已存凭据时可选
+> 「保持不变 / 替换 / 清除」；如果修改后的 URL 换了 protocol、host 或 port，
+> 「保持不变」会被禁用，必须重填或清除。测试连接只验证，不写入工具快照。
 
 ### 8.3 agent 侧接入 stage
 

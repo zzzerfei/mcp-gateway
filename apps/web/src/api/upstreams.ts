@@ -7,7 +7,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client.ts";
-import type { RegisterUpstreamResponse, UpstreamDto } from "./types.ts";
+import type { RegisterUpstreamResponse, TestUpstreamResponse, UpstreamDto } from "./types.ts";
 
 export const upstreamsKeys = {
   all: ["upstreams"] as const,
@@ -19,6 +19,8 @@ export function useUpstreams() {
     queryKey: upstreamsKeys.list(),
     queryFn: ({ signal }) => api.get<UpstreamDto[]>("/upstreams", { signal }),
     staleTime: 15_000,
+    // Health is probe-driven; 30s matches the backend's unknown/down cadence.
+    refetchInterval: 30_000,
   });
 }
 
@@ -26,6 +28,16 @@ export interface UpstreamInput {
   name: string;
   url: string;
   sensitivity: "normal" | "high";
+  /** Omitted = keep stored; {} = clear; values = replace. */
+  headers?: Record<string, string>;
+}
+
+export interface UpstreamTestInput {
+  /** Present for an existing upstream so stored headers can be reused. */
+  name?: string;
+  url: string;
+  /** Omitted = keep stored; {} = no headers; values = replace. */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -40,6 +52,9 @@ function invalidateAfterUpstreamWrite(queryClient: ReturnType<typeof useQueryCli
   void queryClient.invalidateQueries({ queryKey: ["permissions"] });
   void queryClient.invalidateQueries({ queryKey: ["changes"] });
   void queryClient.invalidateQueries({ queryKey: ["stats"] });
+  // Breaker state is a separate read model; a newly registered upstream must
+  // appear in it immediately, not after the next 30s poll.
+  void queryClient.invalidateQueries({ queryKey: ["breaker"] });
 }
 
 export function useRegisterUpstream() {
@@ -47,6 +62,21 @@ export function useRegisterUpstream() {
   return useMutation({
     mutationFn: (input: UpstreamInput) => api.post<RegisterUpstreamResponse>("/upstreams", input),
     onSuccess: () => invalidateAfterUpstreamWrite(queryClient),
+  });
+}
+
+export function useTestUpstream() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpstreamTestInput) =>
+      api.post<TestUpstreamResponse>("/upstreams/test", input),
+    onSuccess: () => {
+      // A test is a real probe for a named upstream: refresh the health read
+      // model, but it deliberately does not replace the tools snapshot.
+      void queryClient.invalidateQueries({ queryKey: upstreamsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["health"] });
+      void queryClient.invalidateQueries({ queryKey: ["breaker"] });
+    },
   });
 }
 

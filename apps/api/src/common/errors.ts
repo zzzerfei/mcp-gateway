@@ -1,6 +1,8 @@
 // Typed results: "not found" is a normal outcome, not an exception. Services
 // return it; only routes decide which HTTP status it maps to.
-export type ServiceResult<T> = { ok: true; value: T } | { ok: false; reason: FailureReason };
+export type ServiceResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: FailureReason; message?: string };
 
 export type FailureReason =
   | "not_found"
@@ -15,8 +17,8 @@ export function ok<T>(value: T): ServiceResult<T> {
   return { ok: true, value };
 }
 
-export function fail<T>(reason: FailureReason): ServiceResult<T> {
-  return { ok: false, reason };
+export function fail<T>(reason: FailureReason, message?: string): ServiceResult<T> {
+  return message === undefined ? { ok: false, reason } : { ok: false, reason, message };
 }
 
 export const ErrorCode = {

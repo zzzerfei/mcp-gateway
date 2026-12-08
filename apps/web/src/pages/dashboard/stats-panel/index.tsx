@@ -3,10 +3,10 @@
 // their own query hooks but feed this same block; a failure there degrades one
 // card to "—" instead of blanking the dashboard.
 
+import { useBreakerState } from "../../../api/breaker.ts";
 import { useKeys } from "../../../api/keys.ts";
 import { useStatsOverview, useTimeseries } from "../../../api/stats.ts";
 import { useTools } from "../../../api/tools.ts";
-import { useUpstreams } from "../../../api/upstreams.ts";
 import { activeKeyCount, breakerUpstreamCount } from "./compute.ts";
 import { StatsPanel } from "./StatsPanel.tsx";
 
@@ -19,7 +19,7 @@ export function StatsPanelConnector() {
   const timeseries = useTimeseries(1, "hour");
   const keys = useKeys();
   const tools = useTools();
-  const upstreams = useUpstreams();
+  const breaker = useBreakerState();
 
   const error = overview.error ?? timeseries.error;
 
@@ -29,12 +29,13 @@ export function StatsPanelConnector() {
       timeseries={timeseries.data}
       activeKeys={keys.data ? activeKeyCount(keys.data) : undefined}
       toolCount={tools.data?.length}
-      breakerUpstreams={upstreams.data ? breakerUpstreamCount(upstreams.data) : undefined}
+      breakerUpstreams={breaker.data ? breakerUpstreamCount(breaker.data.items) : undefined}
       loading={overview.isPending || timeseries.isPending}
       error={error ? errorText(error) : null}
       onRetry={() => {
         void overview.refetch();
         void timeseries.refetch();
+        void breaker.refetch();
       }}
     />
   );

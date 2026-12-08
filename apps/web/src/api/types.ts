@@ -171,6 +171,8 @@ export interface ToolDto {
   inputSchema: unknown;
 }
 
+export type UpstreamLastStatus = "unknown" | "up" | "down";
+
 /** GET /api/upstreams */
 export interface UpstreamDto {
   id: number;
@@ -182,13 +184,27 @@ export interface UpstreamDto {
   sensitivity: "normal" | "high";
   timeoutMs: number;
   concurrency: number;
-  lastStatus: string;
+  lastStatus: UpstreamLastStatus;
+  /** Server-sanitized (safeMessage), never the raw upstream error. */
+  lastError: string;
+  lastCheckedAt: number | null;
+  /** Whether encrypted credentials are stored; values are never returned. */
+  hasHeaders: boolean;
 }
 
 /** POST /api/upstreams */
 export interface RegisterUpstreamResponse {
   name: string;
   tools: number;
+  /** Present when clearing credentials saved without a successful probe. */
+  warning?: string;
+}
+
+/** POST /api/upstreams/test */
+export interface TestUpstreamResponse {
+  ok: true;
+  tools: number;
+  latencyMs: number;
 }
 
 /** GET /api/roles */

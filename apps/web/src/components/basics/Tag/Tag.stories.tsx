@@ -34,6 +34,75 @@ export const Readonly: Story = {
 
 export const Small: Story = { args: { size: "sm", children: "12 项" } };
 
+// AC-UI-2 / DESIGN.md §7: the signal variant is a filled chip (status 1-level
+// background + 6-level text), with the state word always present. Each state
+// carries data-status so the page and tests can tell them apart structurally.
+export const SignalStates: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Tag variant="signal" signal="healthy">
+        健康
+      </Tag>
+      <Tag variant="signal" signal="degraded">
+        降级
+      </Tag>
+      <Tag variant="signal" signal="breaker">
+        熔断
+      </Tag>
+      <Tag variant="signal" signal="offline">
+        已下线
+      </Tag>
+      <Tag variant="signal" signal="unknown">
+        未探测
+      </Tag>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const states = [
+      ["healthy", "健康"],
+      ["degraded", "降级"],
+      ["breaker", "熔断"],
+      ["offline", "已下线"],
+      ["unknown", "未探测"],
+    ] as const;
+
+    for (const [state, label] of states) {
+      const chip = canvas.getByText(label);
+      await expect(chip).toBeVisible();
+      const host = chip.closest("[data-status]") as HTMLElement;
+      await expect(host).toHaveAttribute("data-status", state);
+      // Filled chip, not a transparent outline: the V2 signal style is the
+      // thing this variant exists for. Computed because Tailwind resolves the
+      // token at runtime and a class-name assertion would pass on a broken build.
+      await expect(getComputedStyle(host).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    }
+  },
+};
+
+export const SignalStatesDarkTheme: Story = {
+  globals: { theme: "dark" },
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Tag variant="signal" signal="healthy">
+        健康
+      </Tag>
+      <Tag variant="signal" signal="degraded">
+        降级
+      </Tag>
+      <Tag variant="signal" signal="breaker">
+        熔断
+      </Tag>
+      <Tag variant="signal" signal="offline">
+        已下线
+      </Tag>
+      <Tag variant="signal" signal="unknown">
+        未探测
+      </Tag>
+    </div>
+  ),
+};
+
 export const AllVariants: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-2">

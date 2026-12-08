@@ -37,6 +37,9 @@ export function useBreakerState() {
     queryKey: breakerKeys.state(),
     queryFn: ({ signal }) => api.get<BreakerStateResponseDto>("/breaker-state", { signal }),
     staleTime: 10_000,
+    // The upstream page merges this into the composite status; keep it in step
+    // with useUpstreams' 30s poll.
+    refetchInterval: 30_000,
   });
 }
 

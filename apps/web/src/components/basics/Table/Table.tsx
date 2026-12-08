@@ -12,6 +12,7 @@ import type {
   ThHTMLAttributes,
 } from "react";
 import { cn } from "../../../lib/cn.ts";
+import type { StatusDotStatus } from "../StatusDot/StatusDot.tsx";
 
 export type TableVariant = "default" | "compact";
 
@@ -47,17 +48,41 @@ export interface TableRowProps extends HTMLAttributes<HTMLTableRowElement> {
   selected?: boolean;
   /** Row carrying an alert/denial; pair it with a Tag so meaning is textual. */
   alert?: boolean;
+  /**
+   * `row-signal` (DESIGN.md §7): a 3px status rail on the leading edge. It is
+   * a scanning aid only — the status word still appears inside the row, so
+   * colour is never the sole channel. Inset shadow rather than a border: a
+   * left border on `<tr>` is ignored by the table layout algorithm in some
+   * engines and would move cells instead of painting an edge.
+   */
+  signal?: StatusDotStatus;
 }
 
-export function TableRow({ selected = false, alert = false, className, ...rest }: TableRowProps) {
+const SIGNAL_RAIL: Record<StatusDotStatus, string> = {
+  healthy: "shadow-[inset_3px_0_0_0_var(--color-status-success-6)]",
+  degraded: "shadow-[inset_3px_0_0_0_var(--color-status-warning-6)]",
+  breaker: "shadow-[inset_3px_0_0_0_var(--color-status-error-6)]",
+  offline: "shadow-[inset_3px_0_0_0_var(--color-neutral-text-tertiary)]",
+  unknown: "shadow-[inset_3px_0_0_0_var(--color-neutral-text-tertiary)]",
+};
+
+export function TableRow({
+  selected = false,
+  alert = false,
+  signal,
+  className,
+  ...rest
+}: TableRowProps) {
   return (
     <tr
       aria-selected={selected || undefined}
       data-state={alert ? "alert" : selected ? "selected" : undefined}
+      data-signal={signal}
       className={cn(
         "transition-colors hover:bg-neutral-bg-elevated",
         selected && "bg-primary-1 hover:bg-primary-1",
         alert && "bg-status-error-1 hover:bg-status-error-1",
+        signal && SIGNAL_RAIL[signal],
         className,
       )}
       {...rest}

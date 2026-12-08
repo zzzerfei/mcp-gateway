@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { ApiKeyDto, StatsOverview, TimeseriesPoint, UpstreamDto } from "../../../api/types.ts";
+import type {
+  ApiKeyDto,
+  BreakerUpstreamStateDto,
+  StatsOverview,
+  TimeseriesPoint,
+} from "../../../api/types.ts";
 import {
   activeKeyCount,
   breakerUpstreamCount,
@@ -44,22 +49,6 @@ function overview(patch: Partial<StatsOverview> = {}): StatsOverview {
   };
 }
 
-function upstream(patch: Partial<UpstreamDto>): UpstreamDto {
-  return {
-    id: 1,
-    name: "crm",
-    displayName: "crm (mock)",
-    transport: "http",
-    url: "http://127.0.0.1:8788/mcp",
-    enabled: true,
-    sensitivity: "normal",
-    timeoutMs: 20_000,
-    concurrency: 20,
-    lastStatus: "unknown",
-    ...patch,
-  };
-}
-
 describe("dashboard metrics", () => {
   it("never divides by zero", () => {
     expect(failureRatePct(undefined)).toBe(0);
@@ -88,14 +77,25 @@ describe("dashboard metrics", () => {
     expect(maxP95Ms(value)).toBe(218);
   });
 
-  it("counts down upstreams as breaker events", () => {
+  it("counts only breaker-open upstreams", () => {
+    const item = (
+      name: string,
+      state: BreakerUpstreamStateDto["state"],
+    ): BreakerUpstreamStateDto => ({
+      upstream: name,
+      displayName: name,
+      enabled: true,
+      state,
+      consecutiveFailures: 0,
+      failureThreshold: 5,
+      openedAt: null,
+      retryAt: null,
+      lastProbeAt: null,
+      lastEvent: null,
+    });
     expect(
-      breakerUpstreamCount([
-        upstream({ name: "a", lastStatus: "down" }),
-        upstream({ name: "b", lastStatus: "up" }),
-        upstream({ name: "c", lastStatus: "down" }),
-      ]),
-    ).toBe(2);
+      breakerUpstreamCount([item("a", "open"), item("b", "closed"), item("c", "half-open")]),
+    ).toBe(1);
     expect(breakerUpstreamCount(undefined)).toBe(0);
   });
 

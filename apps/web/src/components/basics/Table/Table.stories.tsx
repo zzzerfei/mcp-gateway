@@ -131,6 +131,64 @@ export const RowStatesAreProgrammatic: Story = {
   },
 };
 
+// DESIGN.md §7 / AC-UI-2: each row may carry a 3px signal rail on its leading
+// edge. The rail is a second, coarser channel than the status chip inside the
+// row — scanning a long table finds the problem rows without reading every tag.
+export const RowSignalRails: Story = {
+  render: (args) => (
+    <Table {...args}>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="w-[50%]">名称</TableHead>
+          <TableHead className="w-[50%]">状态</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {(
+          [
+            { name: "crm", state: "healthy", label: "健康" },
+            { name: "wiki", state: "degraded", label: "降级" },
+            { name: "finance", state: "breaker", label: "熔断" },
+            { name: "legacy", state: "offline", label: "已下线" },
+            { name: "analytics", state: "unknown", label: "未探测" },
+          ] as const
+        ).map((row) => (
+          <TableRow key={row.name} signal={row.state}>
+            <TableCell truncate title={row.name}>
+              {row.name}
+            </TableCell>
+            <TableCell>
+              <Tag variant="signal" signal={row.state} size="sm">
+                {row.label}
+              </Tag>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const rows = [
+      { name: "crm", state: "healthy" },
+      { name: "wiki", state: "degraded" },
+      { name: "finance", state: "breaker" },
+      { name: "legacy", state: "offline" },
+      { name: "analytics", state: "unknown" },
+    ] as const;
+
+    for (const { name, state } of rows) {
+      const row = canvas.getByRole("row", { name: new RegExp(`^${name}`) });
+      await expect(row).toHaveAttribute("data-signal", state);
+      // 3px inset rail actually painted — computed, because Tailwind resolves
+      // the arbitrary shadow at build time and a class assertion can lie.
+      const shadow = getComputedStyle(row).boxShadow;
+      await expect(shadow).not.toBe("none");
+      await expect(shadow).toContain("3px");
+    }
+  },
+};
+
 export const DarkTheme: Story = {
   globals: { theme: "dark" },
   render: (args) => <ExampleTable {...args} />,

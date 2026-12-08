@@ -42,6 +42,7 @@ const FRAME: Record<UpstreamHealthStatus, string> = {
   degraded: "border-status-warning-6",
   breaker: "border-status-error-6",
   offline: "border-neutral-border",
+  unknown: "border-neutral-border",
 };
 
 function formatCountdown(seconds: number): string {
