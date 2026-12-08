@@ -7,7 +7,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client.ts";
-import type { ToolDto } from "./types.ts";
+import type { CallToolResponse, ToolDto } from "./types.ts";
 
 export const toolsKeys = {
   all: ["tools"] as const,
@@ -26,6 +26,28 @@ export interface ToolOverrideInput {
   description?: string | null;
   enabled?: boolean;
   rateQpm?: number | null;
+}
+
+export interface CallToolInput {
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export function useCallTool() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CallToolInput) =>
+      api.post<CallToolResponse>(`/tools/${encodeURIComponent(input.name)}/call`, {
+        arguments: input.arguments,
+      }),
+    onSuccess: () => {
+      // A call writes audit + metrics and can move the breaker, but it never
+      // changes the tool snapshot. Refresh the read models that do move.
+      void queryClient.invalidateQueries({ queryKey: ["audit"] });
+      void queryClient.invalidateQueries({ queryKey: ["stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["breaker"] });
+    },
+  });
 }
 
 export function useOverrideTool() {

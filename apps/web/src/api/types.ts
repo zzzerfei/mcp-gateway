@@ -171,6 +171,15 @@ export interface ToolDto {
   inputSchema: unknown;
 }
 
+/** POST /api/tools/:name/call */
+export interface CallToolResponse {
+  content: unknown;
+  isError: boolean;
+  errorCode: string | null;
+  requestId: string;
+  durationMs: number;
+}
+
 export type UpstreamLastStatus = "unknown" | "up" | "down";
 
 /** GET /api/upstreams */

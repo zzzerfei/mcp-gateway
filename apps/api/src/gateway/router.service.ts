@@ -23,6 +23,10 @@ interface RouteContext {
   sessionId?: string;
   callerIp?: string;
   clientInfo?: string;
+  /** Audit channel; defaults to "mcp" for the data plane. */
+  channel?: string;
+  /** Caller-supplied request id so the response can quote the audit row. */
+  requestId?: string;
 }
 
 const MAX_QUEUE_MS = 50;
@@ -51,7 +55,8 @@ export class GatewayRouterService {
     caller: Caller,
     ctx: RouteContext = {},
   ): Promise<RouteResult> {
-    const requestId = this.audit.newRequestId();
+    const channel = ctx.channel ?? "mcp";
+    const requestId = ctx.requestId ?? this.audit.newRequestId();
     const start = Date.now();
     const base = {
       requestId,
@@ -70,6 +75,7 @@ export class GatewayRouterService {
       return this.fail(
         { ...base, tool: fullName, upstream: entry?.upstream ?? null },
         ErrorCode.TOOL_NOT_FOUND,
+        channel,
       );
     }
 
@@ -84,13 +90,14 @@ export class GatewayRouterService {
         return this.fail(
           { ...base, tool: fullName, upstream: entry.upstream },
           ErrorCode.FORBIDDEN,
+          channel,
         );
       }
       this.audit.log({
         ...base,
         ts: Date.now(),
         event: "rbac_would_forbid",
-        channel: "mcp",
+        channel,
         tool: fullName,
         upstream: entry.upstream,
         resultOk: true,
@@ -109,7 +116,7 @@ export class GatewayRouterService {
         ...base,
         ts: Date.now(),
         event: "rate_limit",
-        channel: "mcp",
+        channel,
         tool: fullName,
         upstream: entry.upstream,
         resultOk: false,
@@ -135,6 +142,7 @@ export class GatewayRouterService {
       return this.fail(
         { ...base, tool: fullName, upstream: entry.upstream },
         ErrorCode.UPSTREAM_DOWN,
+        channel,
       );
     }
 
@@ -152,7 +160,7 @@ export class GatewayRouterService {
         ...base,
         ts: Date.now(),
         event: "tool_call",
-        channel: "mcp",
+        channel,
         tool: fullName,
         upstream: entry.upstream,
         resultOk: false,
@@ -181,7 +189,7 @@ export class GatewayRouterService {
         ...base,
         ts: Date.now(),
         event: "tool_call",
-        channel: "mcp",
+        channel,
         tool: fullName,
         upstream: entry.upstream,
         resultOk: !result.isError,
@@ -200,7 +208,7 @@ export class GatewayRouterService {
         ...base,
         ts: Date.now(),
         event: "tool_call",
-        channel: "mcp",
+        channel,
         tool: fullName,
         upstream: entry.upstream,
         resultOk: false,
@@ -224,12 +232,13 @@ export class GatewayRouterService {
   private fail(
     base: Partial<AuditEntry> & Pick<AuditEntry, "requestId" | "tool">,
     code: ErrorCodeType,
+    channel: string,
   ): RouteResult {
     this.audit.log({
       ...base,
       ts: Date.now(),
       event: "tool_call",
-      channel: "mcp",
+      channel,
       resultOk: false,
       errorCode: code,
       durationMs: 0,

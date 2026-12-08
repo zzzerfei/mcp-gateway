@@ -71,6 +71,19 @@ export const OverrideToolSchema = z.object({
   rateQpm: z.number().int().positive().nullable().optional(),
 });
 
+export const CallToolSchema = z.object({
+  // The console owns JSON parsing; the route still validates the wire shape.
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+
+export const CallToolResultSchema = z.object({
+  content: z.unknown(),
+  isError: z.boolean(),
+  errorCode: z.string().nullable(),
+  requestId: z.string(),
+  durationMs: z.number().int().nonnegative(),
+});
+
 export const PreviewRulesSchema = z.object({
   rules: z.array(
     z.object({
@@ -108,6 +121,8 @@ export class RegisterUpstreamResultDto extends createZodDto(RegisterUpstreamResu
 export class TestUpstreamResultDto extends createZodDto(TestUpstreamResultSchema) {}
 export class UpstreamSummaryDto extends createZodDto(UpstreamSummarySchema) {}
 export class OverrideToolDto extends createZodDto(OverrideToolSchema) {}
+export class CallToolDto extends createZodDto(CallToolSchema) {}
+export class CallToolResultDto extends createZodDto(CallToolResultSchema) {}
 export class PreviewRulesDto extends createZodDto(PreviewRulesSchema) {}
 export class SaveRulesDto extends createZodDto(SaveRulesSchema) {}
 export class RolePreviewDto extends createZodDto(RolePreviewSchema) {}
