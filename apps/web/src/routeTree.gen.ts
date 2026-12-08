@@ -20,6 +20,7 @@ import { Route as AuthenticatedKeysRouteImport } from './routes/_authenticated/k
 import { Route as AuthenticatedMoreRouteImport } from './routes/_authenticated/more'
 import { Route as AuthenticatedPermissionsRouteImport } from './routes/_authenticated/permissions'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedToolConsoleRouteImport } from './routes/_authenticated/tool-console'
 import { Route as AuthenticatedToolsRouteImport } from './routes/_authenticated/tools'
 import { Route as AuthenticatedUpstreamsRouteImport } from './routes/_authenticated/upstreams'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
@@ -79,6 +80,12 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedToolConsoleRoute =
+  AuthenticatedToolConsoleRouteImport.update({
+    id: '/tool-console',
+    path: '/tool-console',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedToolsRoute = AuthenticatedToolsRouteImport.update({
   id: '/tools',
   path: '/tools',
@@ -106,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/more': typeof AuthenticatedMoreRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/tool-console': typeof AuthenticatedToolConsoleRoute
   '/tools': typeof AuthenticatedToolsRoute
   '/upstreams': typeof AuthenticatedUpstreamsRoute
   '/users': typeof AuthenticatedUsersRoute
@@ -120,6 +128,7 @@ export interface FileRoutesByTo {
   '/more': typeof AuthenticatedMoreRoute
   '/permissions': typeof AuthenticatedPermissionsRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/tool-console': typeof AuthenticatedToolConsoleRoute
   '/tools': typeof AuthenticatedToolsRoute
   '/upstreams': typeof AuthenticatedUpstreamsRoute
   '/users': typeof AuthenticatedUsersRoute
@@ -137,6 +146,7 @@ export interface FileRoutesById {
   '/_authenticated/more': typeof AuthenticatedMoreRoute
   '/_authenticated/permissions': typeof AuthenticatedPermissionsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/tool-console': typeof AuthenticatedToolConsoleRoute
   '/_authenticated/tools': typeof AuthenticatedToolsRoute
   '/_authenticated/upstreams': typeof AuthenticatedUpstreamsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
@@ -155,6 +165,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/permissions'
     | '/reports'
+    | '/tool-console'
     | '/tools'
     | '/upstreams'
     | '/users'
@@ -169,6 +180,7 @@ export interface FileRouteTypes {
     | '/more'
     | '/permissions'
     | '/reports'
+    | '/tool-console'
     | '/tools'
     | '/upstreams'
     | '/users'
@@ -185,6 +197,7 @@ export interface FileRouteTypes {
     | '/_authenticated/more'
     | '/_authenticated/permissions'
     | '/_authenticated/reports'
+    | '/_authenticated/tool-console'
     | '/_authenticated/tools'
     | '/_authenticated/upstreams'
     | '/_authenticated/users'
@@ -275,6 +288,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/tool-console': {
+      id: '/_authenticated/tool-console'
+      path: '/tool-console'
+      fullPath: '/tool-console'
+      preLoaderRoute: typeof AuthenticatedToolConsoleRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/tools': {
       id: '/_authenticated/tools'
       path: '/tools'
@@ -308,6 +328,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedMoreRoute: typeof AuthenticatedMoreRoute
   AuthenticatedPermissionsRoute: typeof AuthenticatedPermissionsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedToolConsoleRoute: typeof AuthenticatedToolConsoleRoute
   AuthenticatedToolsRoute: typeof AuthenticatedToolsRoute
   AuthenticatedUpstreamsRoute: typeof AuthenticatedUpstreamsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
@@ -323,6 +344,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedMoreRoute: AuthenticatedMoreRoute,
   AuthenticatedPermissionsRoute: AuthenticatedPermissionsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedToolConsoleRoute: AuthenticatedToolConsoleRoute,
   AuthenticatedToolsRoute: AuthenticatedToolsRoute,
   AuthenticatedUpstreamsRoute: AuthenticatedUpstreamsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
