@@ -1,7 +1,12 @@
 // Pure dashboard arithmetic, kept out of the component so the basic cases
 // (zero calls, empty samples) are cheap node tests rather than stories.
 
-import type { ApiKeyDto, StatsOverview, TimeseriesPoint, UpstreamDto } from "../../../api/types.ts";
+import type {
+  ApiKeyDto,
+  BreakerUpstreamStateDto,
+  StatsOverview,
+  TimeseriesPoint,
+} from "../../../api/types.ts";
 import type { ChartDatum } from "../../../components/composites/Chart/Chart.tsx";
 
 /** Percentage with one decimal; zero calls is 0%, never NaN. */
@@ -24,9 +29,9 @@ export function maxP95Ms(overview: StatsOverview | undefined): number {
   return values.length > 0 ? Math.round(Math.max(...values)) : 0;
 }
 
-/** An upstream that is down is the dashboard's "熔断上游" signal. */
-export function breakerUpstreamCount(upstreams: UpstreamDto[] | undefined): number {
-  return (upstreams ?? []).filter((upstream) => upstream.lastStatus === "down").length;
+/** "熔断上游" counts breaker-open upstreams, not every failed probe. */
+export function breakerUpstreamCount(upstreams: BreakerUpstreamStateDto[] | undefined): number {
+  return (upstreams ?? []).filter((upstream) => upstream.state === "open").length;
 }
 
 /** Keys that are neither revoked nor past their expiry; `now` is injectable. */

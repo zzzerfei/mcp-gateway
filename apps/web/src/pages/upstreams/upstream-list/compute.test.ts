@@ -19,6 +19,9 @@ function upstream(overrides: Partial<UpstreamDto>): UpstreamDto {
     timeoutMs: 20_000,
     concurrency: 20,
     lastStatus: "up",
+    lastError: "",
+    lastCheckedAt: null,
+    hasHeaders: false,
     ...overrides,
   };
 }
@@ -95,7 +98,7 @@ describe("summarizeUpstreams / toolCountsByUpstream", () => {
         upstream({ enabled: false }),
         upstream({ lastStatus: "unknown" }),
       ]),
-    ).toEqual({ healthy: 1, degraded: 1, offline: 1, unknown: 1 });
+    ).toEqual({ healthy: 1, degraded: 1, breaker: 0, offline: 1, unknown: 1 });
   });
 
   it("按命名空间统计工具数，非命名空间工具被忽略", () => {

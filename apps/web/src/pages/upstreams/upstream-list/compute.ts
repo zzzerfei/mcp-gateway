@@ -57,20 +57,69 @@ export function upstreamStatusView(
 export interface UpstreamSummary {
   healthy: number;
   degraded: number;
+  breaker: number;
   offline: number;
   unknown: number;
 }
 
-export function summarizeUpstreams(upstreams: readonly UpstreamDto[]): UpstreamSummary {
-  const summary: UpstreamSummary = { healthy: 0, degraded: 0, offline: 0, unknown: 0 };
+export const UPSTREAM_STATUS_LABEL: Record<UpstreamHealthStatus, string> = {
+  healthy: "健康",
+  degraded: "降级",
+  breaker: "熔断",
+  offline: "已下线",
+  unknown: "未探测",
+};
+
+export function summarizeUpstreams(
+  upstreams: readonly UpstreamDto[],
+  breakerByUpstream?: ReadonlyMap<string, BreakerStateDto | null | undefined>,
+): UpstreamSummary {
+  const summary: UpstreamSummary = {
+    healthy: 0,
+    degraded: 0,
+    breaker: 0,
+    offline: 0,
+    unknown: 0,
+  };
   for (const upstream of upstreams) {
-    const { status } = upstreamStatusView(upstream);
+    const { status } = upstreamStatusView(upstream, breakerByUpstream?.get(upstream.name));
     if (status === "unknown") summary.unknown += 1;
     else if (status === "degraded") summary.degraded += 1;
+    else if (status === "breaker") summary.breaker += 1;
     else if (status === "offline") summary.offline += 1;
     else summary.healthy += 1;
   }
   return summary;
+}
+
+/** Human relative time for the "最近探测" cell / drawer. */
+export function formatRelativeTime(ts: number | null, now = Date.now()): string {
+  if (ts === null) return "尚未探测";
+  const seconds = Math.max(0, Math.round((now - ts) / 1000));
+  if (seconds < 60) return `${seconds}s 前`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m 前`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h 前`;
+  return `${Math.round(hours / 24)}d 前`;
+}
+
+/**
+ * Five-segment visual for the breaker card. The API exposes current state and
+ * failure count, not a persisted five-probe history; this is a deterministic
+ * illustration of "how close to open / how recently it opened", not a claim
+ * that the last five probes were exactly these states.
+ */
+export function breakerTimelineFor(
+  state: BreakerStateDto | null | undefined,
+  failures = 0,
+): BreakerStateDto[] {
+  if (state === "open") return ["closed", "closed", "half-open", "open", "open"];
+  if (state === "half-open") return ["closed", "closed", "closed", "half-open", "half-open"];
+  if (state === "closed" && failures > 0) {
+    return ["closed", "closed", "closed", "closed", "half-open"];
+  }
+  return ["closed", "closed", "closed", "closed", "closed"];
 }
 
 /** Tool snapshots are namespaced `upstream__tool`; count by prefix. */
