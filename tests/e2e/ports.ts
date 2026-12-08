@@ -32,11 +32,14 @@ export const SLOT = resolveSlot(process.env.E2E_SLOT);
 export const WORKER_PORT = portEnv("E2E_WORKER_PORT", 8840 + SLOT * 10);
 export const VITE_PORT = portEnv("E2E_VITE_PORT", 6183 + SLOT * 10);
 export const MOCK_PORT = portEnv("E2E_MOCK_PORT", 8848 + SLOT * 10);
+// The strict authenticated upstream sits next to the mock one; 8849 never
+// collides with a slot's worker (8840) or mock (8848).
+export const STRICT_PORT = portEnv("E2E_STRICT_PORT", 8849 + SLOT * 10);
 export const BASE_URL = `http://127.0.0.1:${VITE_PORT}`;
 export const WORKER_URL = `http://127.0.0.1:${WORKER_PORT}`;
 
-if (new Set([WORKER_PORT, VITE_PORT, MOCK_PORT]).size !== 3) {
+if (new Set([WORKER_PORT, VITE_PORT, MOCK_PORT, STRICT_PORT]).size !== 4) {
   throw new Error(
-    `E2E ports must be distinct (worker=${WORKER_PORT}, vite=${VITE_PORT}, mock=${MOCK_PORT})`,
+    `E2E ports must be distinct (worker=${WORKER_PORT}, vite=${VITE_PORT}, mock=${MOCK_PORT}, strict=${STRICT_PORT})`,
   );
 }

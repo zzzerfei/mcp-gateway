@@ -31,3 +31,4 @@ export interface ApiError {
 // Control-plane policy is part of the cross-tier contract: the API enforces it
 // and the web gates navigation/actions with the same functions.
 export * from "./authz.ts";
+export * from "./upstream-headers.ts";

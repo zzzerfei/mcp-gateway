@@ -9,6 +9,8 @@ export interface StrictUpstreamTool {
 export interface StrictUpstreamOptions {
   token?: string;
   tools: StrictUpstreamTool[];
+  /** Fixed port for the E2E stack; 0 (the default) asks the OS for a free one. */
+  port?: number;
 }
 
 export interface StrictUpstream {
@@ -126,7 +128,7 @@ export async function startStrictUpstream(options: StrictUpstreamOptions): Promi
     });
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("strict upstream did not bind");
 

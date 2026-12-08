@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { asc, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import { DATABASE, type Database } from "../db/database.module.ts";
 import {
   roleRules,
@@ -174,11 +174,25 @@ export class RegistryRepository {
     return row?.headersEnc ?? null;
   }
 
-  async setUpstreamStatus(name: string, status: string, error: string): Promise<void> {
+  async setUpstreamStatus(
+    name: string,
+    status: "up" | "down",
+    error: string,
+    checkedAt = Date.now(),
+  ): Promise<void> {
     await this.db
       .update(upstreams)
-      .set({ lastStatus: status, lastError: error, lastCheckedAt: Date.now() })
+      .set({ lastStatus: status, lastError: error, lastCheckedAt: checkedAt })
       .where(eq(upstreams.name, name));
+  }
+
+  /** Number of tool snapshots an upstream currently owns; kept on clear. */
+  async countSnapshotsFor(upstream: string): Promise<number> {
+    const [row] = await this.db
+      .select({ value: count() })
+      .from(toolsSnapshot)
+      .where(eq(toolsSnapshot.upstream, upstream));
+    return Number(row?.value ?? 0);
   }
 
   async setUpstreamEnabled(name: string, enabled: boolean): Promise<void> {
@@ -199,7 +213,11 @@ export class RegistryRepository {
       sensitivity: row.sensitivity === "high" ? "high" : "normal",
       timeoutMs: row.timeoutMs,
       concurrency: row.concurrency,
-      lastStatus: row.lastStatus,
+      // Legacy rows may hold arbitrary text; the read model only ever exposes
+      // the three states the console and OpenAPI promise.
+      lastStatus: row.lastStatus === "up" || row.lastStatus === "down" ? row.lastStatus : "unknown",
+      lastError: row.lastError,
+      lastCheckedAt: row.lastCheckedAt,
       hasHeaders: row.headersEnc !== null,
     };
   }

@@ -15,8 +15,8 @@
     "mock:upstream": "tsx scripts/mock-mcp-server.ts",
     "test": "vitest run",
     "test:unit": "vitest run src/**/*.test.ts",
-    "test:service": "vitest run test/rbac-service.test.ts test/apikey-service.test.ts test/auth-service.test.ts test/user-service.test.ts test/audit-service.test.ts test/audit-query.test.ts test/changes-query.test.ts test/router-service.test.ts test/governance-state.test.ts test/governance-deep.test.ts test/governance-services.test.ts test/router-chain.test.ts test/breaker-service.test.ts test/backup-service.test.ts",
-    "test:api": "vitest run test/auth-api.test.ts test/authz-api.test.ts test/users-api.test.ts test/roles-api.test.ts test/mcp-api.test.ts test/mcp-call-first.test.ts test/health-503.test.ts test/admin-api.test.ts test/audit-api.test.ts test/keys-api.test.ts test/changes-api.test.ts test/breaker-api.test.ts test/backups-api.test.ts",
+    "test:service": "vitest run test/rbac-service.test.ts test/apikey-service.test.ts test/auth-service.test.ts test/user-service.test.ts test/audit-service.test.ts test/audit-query.test.ts test/changes-query.test.ts test/router-service.test.ts test/governance-state.test.ts test/governance-deep.test.ts test/governance-services.test.ts test/router-chain.test.ts test/breaker-service.test.ts test/backup-service.test.ts test/upstream-service.test.ts test/upstream-manager-service.test.ts",
+    "test:api": "vitest run test/auth-api.test.ts test/authz-api.test.ts test/users-api.test.ts test/roles-api.test.ts test/mcp-api.test.ts test/mcp-call-first.test.ts test/health-503.test.ts test/admin-api.test.ts test/upstreams-api.test.ts test/audit-api.test.ts test/keys-api.test.ts test/changes-api.test.ts test/breaker-api.test.ts test/backups-api.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

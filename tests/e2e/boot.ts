@@ -27,8 +27,17 @@ import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startStrictUpstream, type StrictUpstream } from "../../apps/api/test/strict-upstream.ts";
 import { E2E_OWNER } from "./accounts.ts";
-import { BASE_URL, MOCK_PORT, SLOT, VITE_PORT, WORKER_PORT, WORKER_URL } from "./ports.ts";
+import {
+  BASE_URL,
+  MOCK_PORT,
+  SLOT,
+  STRICT_PORT,
+  VITE_PORT,
+  WORKER_PORT,
+  WORKER_URL,
+} from "./ports.ts";
 import { type EphemeralPostgres, startEphemeralPostgres } from "./postgres.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -106,8 +115,16 @@ async function waitForPort(port: number, label: string, timeoutMs = 30_000): Pro
 export interface Stack {
   baseUrl: string;
   workerUrl: string;
+  /**
+   * Authenticated MCP upstream for the e2e:bot cases. It requires
+   * `Authorization: Bearer e2e-token` and exposes two tools; it lives only in
+   * the throwaway test stack, never in the production compose file.
+   */
+  strictUpstreamUrl: string;
   stop: () => Promise<void>;
 }
+
+export const STRICT_UPSTREAM_TOKEN = "e2e-token";
 
 function run(
   cmd: string,
@@ -159,15 +176,18 @@ export async function bootStack(): Promise<Stack> {
   await assertPortFree(WORKER_PORT, "worker");
   await assertPortFree(VITE_PORT, "vite");
   await assertPortFree(MOCK_PORT, "mock");
+  await assertPortFree(STRICT_PORT, "strict");
 
   const children: ChildProcess[] = [];
   let postgres: EphemeralPostgres | undefined;
+  let strict: StrictUpstream | undefined;
   // Manual backups write real pg_dump archives. They must never land in the
   // checkout (and .gitignore is not ours to edit); the temp dir lives with the
   // throwaway database.
   const backupDir = mkdtempSync(join(tmpdir(), `mgw-backups-${SLOT}-`));
 
   const stop = async (): Promise<void> => {
+    await strict?.close();
     for (const child of children) child.kill("SIGTERM");
     // Give them a moment to release ports (and the database connection) before
     // stopping Postgres and before a subsequent boot checks the ports.
@@ -219,6 +239,19 @@ export async function bootStack(): Promise<Stack> {
       }),
     );
     await waitForPort(MOCK_PORT, "mock upstream");
+
+    // The e2e:bot cases register this upstream from the console, so it must be
+    // authenticated and expose a stable two-tool catalogue.
+    log(`starting strict MCP upstream on :${STRICT_PORT}…`);
+    strict = await startStrictUpstream({
+      port: STRICT_PORT,
+      token: STRICT_UPSTREAM_TOKEN,
+      tools: [
+        { name: "echo", description: "echo text", inputSchema: { type: "object" } },
+        { name: "sum", description: "add two numbers", inputSchema: { type: "object" } },
+      ],
+    });
+    await waitForPort(STRICT_PORT, "strict upstream");
 
     // The API must run from a real tsc build: NestJS resolves constructor
     // dependencies from decorator metadata, and tsx/esbuild does not emit it.
@@ -281,7 +314,12 @@ export async function bootStack(): Promise<Stack> {
     await waitForHttp(`${WORKER_URL}/api/health`, "api");
     await waitForHttp(BASE_URL, "vite");
 
-    return { baseUrl: BASE_URL, workerUrl: WORKER_URL, stop };
+    return {
+      baseUrl: BASE_URL,
+      workerUrl: WORKER_URL,
+      strictUpstreamUrl: strict.url,
+      stop,
+    };
   } catch (err) {
     // A half-booted stack must not keep its ports, its database or its temp dirs.
     await stop();
@@ -299,6 +337,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   log(`  API docs   ${stack.workerUrl}/docs`);
   log(`  OpenAPI    ${stack.workerUrl}/openapi.json`);
   log(`  Health     ${stack.workerUrl}/api/health`);
+  log(`  STRICT_UPSTREAM_URL ${stack.strictUpstreamUrl}`);
+  log(`  (requires Authorization: Bearer ${STRICT_UPSTREAM_TOKEN})`);
   log("");
   log("Ctrl-C to stop (the throwaway database is stopped; its temp dir is left for the OS).");
 
