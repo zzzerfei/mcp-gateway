@@ -87,10 +87,6 @@ export function UpstreamFormFields({
           />
         )}
       </FormField>
-
-      <p className="text-neutral-text-secondary border-neutral-divider border-t pt-sm font-sans text-xs">
-        认证头由服务端加密保存，本页不回显；当前注册接口也不接受在这里修改凭据。
-      </p>
     </>
   );
 }

@@ -77,10 +77,13 @@
   - **主流程回归（⑤b）** —— `tests/e2e/*.spec.ts`，Playwright 自动跑（`pnpm e2e:regression`）。
     验证「原来能用的还能用吗」。
 
-- **上游健康度分档** —— 由 `consecutiveFailures` 与 `enabled` 共同决定的展示状态：
-  **健康 / 降级 / 熔断**。已下线的上游**不算降级** —— 熔断是可用性的信号，
-  不是对历史的评价。判定规则实现在 Business 层，因为它是领域知识
-  而非取数：这正是本层"可以懂领域概念、但不可以取数"的实例。
+- **上游健康度（三轴 + 复合状态）** —— 三个正交事实：`enabled`（管理员是否启用）、
+  `lastStatus`（最近一次探活：`up` / `down` / `unknown`）、breaker（调用失败的运行态：
+  `closed` / `half-open` / `open`）。列表展示的复合状态按优先级判定：
+  `offline → breaker(open) → degraded(half-open 或 down) → unknown → healthy`。
+  已下线的上游**不算降级**，熔断是运行态，探活结果**不是**熔断。判定规则实现在
+  前端 Business 层的 `compute.ts`，因为它是领域知识而非取数：这正是本层"可以懂
+  领域概念、但不可以取数"的实例。
 
 - **测试密度分层** —— 各层写多少 `play()`：Basics 写全（含 a11y 断言）；
   Composites / Business 只写**组合特有**的行为，不重复测下层已覆盖的；

@@ -80,6 +80,9 @@ export interface RoleRecord {
   createdAt: number;
 }
 
+/** Health is the last probe/registration result only, not the breaker state. */
+export type UpstreamStatus = "unknown" | "up" | "down";
+
 export interface UpstreamRecord {
   id: number;
   name: string;
@@ -90,7 +93,11 @@ export interface UpstreamRecord {
   sensitivity: "normal" | "high";
   timeoutMs: number;
   concurrency: number;
-  lastStatus: string;
+  lastStatus: UpstreamStatus;
+  /** Safe-to-display probe error; raw errors only reach logs/audit. */
+  lastError: string;
+  /** Epoch ms of the last probe / registration / test; null when never run. */
+  lastCheckedAt: number | null;
   /** Whether encrypted upstream headers are stored; never expose the value. */
   hasHeaders: boolean;
 }

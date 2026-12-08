@@ -19,6 +19,15 @@ export const Breaker: Story = { args: { status: "breaker" } };
 
 export const Offline: Story = { args: { status: "offline" } };
 
+// AC-19: "never probed" is its own state. Painting the offline label on an
+// upstream that was simply never contacted claims something the API never said.
+export const Unknown: Story = {
+  args: { status: "unknown" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("未探测")).toBeVisible();
+  },
+};
+
 export const CustomLabel: Story = { args: { status: "degraded", label: "连续失败 3 次" } };
 
 export const AllStatusesCarryText: Story = {
@@ -28,13 +37,14 @@ export const AllStatusesCarryText: Story = {
       <StatusDot status="degraded" />
       <StatusDot status="breaker" />
       <StatusDot status="offline" />
+      <StatusDot status="unknown" />
     </div>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
     // "State is not conveyed by colour alone" is an assertion, not a comment.
-    for (const label of ["健康", "降级", "熔断", "已下线"]) {
+    for (const label of ["健康", "降级", "熔断", "已下线", "未探测"]) {
       await expect(canvas.getByText(label)).toBeVisible();
     }
   },
@@ -48,6 +58,7 @@ export const DarkThemeStatuses: Story = {
       <StatusDot status="degraded" />
       <StatusDot status="breaker" />
       <StatusDot status="offline" />
+      <StatusDot status="unknown" />
     </div>
   ),
 };

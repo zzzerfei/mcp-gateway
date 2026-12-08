@@ -10,11 +10,18 @@ export type TagVariant =
   | "danger"
   | "info"
   | "outline"
-  | "readonly";
+  | "readonly"
+  | "signal";
+
+/** The five composite upstream states; also the first five StatusDot statuses. */
+export type TagSignal = "healthy" | "degraded" | "breaker" | "offline" | "unknown";
+
 export type TagSize = "sm" | "md";
 
 export interface TagProps extends Omit<HTMLAttributes<HTMLSpanElement>, "className"> {
   variant?: TagVariant;
+  /** Required (in practice) for `variant="signal"`; ignored by other variants. */
+  signal?: TagSignal;
   size?: TagSize;
   children: ReactNode;
   className?: string;
@@ -34,6 +41,21 @@ const VARIANTS: Record<TagVariant, string> = {
   // Dashed, not coloured: "read-only" is a mode, not a severity. The word in
   // the tag carries the meaning; the dashed outline is the visual echo.
   readonly: "border-neutral-border border-dashed bg-transparent text-neutral-text-secondary",
+  // Filled chip; the concrete colours come from SIGNALS below.
+  signal: "border-transparent font-mono",
+};
+
+// V2 · Signal Grid: status 1-level background + 6-level text. Warning uses the
+// 7 slot for the same measured reason as `warning` above — warning.6 on
+// warning.1 is ~3.7:1 in light mode, below the 4.5:1 the design system requires.
+// `offline` / `unknown` have no status scale; neutral elevated/secondary is the
+// documented equivalent, and it clears 4.5:1 in both themes.
+const SIGNALS: Record<TagSignal, string> = {
+  healthy: "bg-status-success-1 text-status-success-6",
+  degraded: "bg-status-warning-1 text-status-warning-7",
+  breaker: "bg-status-error-1 text-status-error-6",
+  offline: "bg-neutral-bg-elevated text-neutral-text-secondary",
+  unknown: "bg-neutral-bg-elevated text-neutral-text-secondary",
 };
 
 const SIZES: Record<TagSize, string> = {
@@ -41,17 +63,49 @@ const SIZES: Record<TagSize, string> = {
   md: "h-6 px-2 text-xs",
 };
 
-export function Tag({ variant = "neutral", size = "md", children, className, ...rest }: TagProps) {
+// Design-refs/design-v2-signal-grid.md: "状态 chip 9.5px mono". Smaller than
+// the caption size on purpose — the chip sits inside a 50px table row next to
+// 12px/secondary text, and at 12px it would compete with the name.
+const SIGNAL_SIZES: Record<TagSize, string> = {
+  sm: "h-5 px-1.5 text-[9.5px] leading-none",
+  md: "h-6 px-2 text-[9.5px] leading-none",
+};
+
+const DOT_SIZES: Record<TagSize, string> = {
+  sm: "size-1",
+  md: "size-1.5",
+};
+
+export function Tag({
+  variant = "neutral",
+  signal = "unknown",
+  size = "md",
+  children,
+  className,
+  ...rest
+}: TagProps) {
+  const isSignal = variant === "signal";
+
   return (
     <span
+      data-status={isSignal ? signal : undefined}
       className={cn(
         "inline-flex items-center gap-1 rounded-sm border font-sans font-medium whitespace-nowrap",
         VARIANTS[variant],
-        SIZES[size],
+        isSignal ? SIGNAL_SIZES[size] : SIZES[size],
+        isSignal && SIGNALS[signal],
         className,
       )}
       {...rest}
     >
+      {isSignal ? (
+        // Colour plus text, never colour alone: the dot repeats the chip tint
+        // and the label carries the actual state.
+        <span
+          aria-hidden="true"
+          className={cn("shrink-0 rounded-full bg-current", DOT_SIZES[size])}
+        />
+      ) : null}
       {children}
     </span>
   );

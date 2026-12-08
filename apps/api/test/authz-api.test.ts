@@ -188,7 +188,8 @@ describe("AC-2 · admin 能运行网关，不能碰用户/角色/RBAC/设置/备
     ]);
     for (const role of ["owner", "admin"] as AdminRole[]) {
       const res = await send("post", "/api/upstreams", roles[role].cookie, {
-        name: `${RUN.slice(-6)}${role.slice(0, 1)}`,
+        // Names must start with a lowercase letter (Zod contract).
+        name: `u${RUN.slice(-5)}${role.slice(0, 1)}`,
         url: "http://127.0.0.1:8788/mcp",
       });
       expect(res.status, `register ${role}`).toBe(201);

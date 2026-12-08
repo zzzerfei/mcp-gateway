@@ -7,7 +7,7 @@
 // Loading keeps the drawer's structure, error keeps a retry, and an empty panel
 // says so instead of rendering a blank sheet.
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Drawer, type DrawerSize } from "../../basics/Drawer/Drawer.tsx";
 import { EmptyState } from "../EmptyState/EmptyState.tsx";
 import { ErrorBanner } from "../ErrorBanner/ErrorBanner.tsx";
@@ -28,6 +28,8 @@ export interface SidePanelDetailProps {
   footer?: ReactNode;
   /** Extra sections below the key-value block. */
   children?: ReactNode;
+  /** Optional trigger rendered through Radix so focus returns to it on close. */
+  trigger?: ReactElement;
   emptyText?: string;
   size?: DrawerSize;
 }
@@ -44,6 +46,7 @@ export function SidePanelDetail({
   onRetry,
   footer,
   children,
+  trigger,
   emptyText = "暂无详情",
   size = "md",
 }: SidePanelDetailProps) {
@@ -60,6 +63,7 @@ export function SidePanelDetail({
       size={size}
       overlay="none"
       footer={footer}
+      trigger={trigger}
     >
       <div className="flex flex-col gap-lg">
         {loading ? <Skeleton variant="text" lines={6} label={`${title}加载中`} /> : null}

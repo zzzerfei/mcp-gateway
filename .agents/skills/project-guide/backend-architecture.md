@@ -275,6 +275,24 @@ Guard 属于 HTTP 层，可以抛 Nest 异常；业务服务不行。
 所以 compose 固定单副本；多实例需要 Redis 实现（见
 [architecture.md](./architecture.md) 的「单实例前提」）。
 
+## 上游 MCP 客户端与健康
+
+- `gateway/upstream-client.service.ts` 用官方 `@modelcontextprotocol/sdk` 的 `Client` +
+  `StreamableHTTPClientTransport`，由 SDK 处理 `initialize` 握手、`Mcp-Session-Id`、
+  `Accept` 协商与 SSE 帧；网关只补三件事：解密 `upstreams.headers_enc` 后注入请求头
+  （传输层保留头会被过滤）、每次请求重查 SSRF（redirect 关闭）、session 失效时重建一次
+  客户端。注册 / 刷新用临时 client，探活与工具调用复用按上游缓存的 client。
+- `gateway/upstream-admin.service.ts` 负责凭据生命周期：编辑时只有 protocol + host + port
+  未变才允许沿用已存 headers；origin 变化必须重填或清除。`headers: {}` 允许“保存但不
+  验证”，上游会显示为 down 且旧工具快照保留；`POST /api/upstreams/test` 只测连接，
+  不写快照、不写变更记录。
+- `gateway/upstream-manager.service.ts` 每 30 秒扫一次到期的上游：`lastStatus` 为 `up`
+  的 5 分钟一探，其余 30 秒；探活先 `ping`，方法不存在再退回 `tools/list`。连续 5 次
+  失败自动停用上游。失败原因经 `safeMessage` 写入 `lastError`，`lastCheckedAt` 同步更新；
+  工具调用只影响熔断与审计，不改健康状态。
+- 三轴的展示口径见根目录 `CONTEXT.md`：`enabled` / `lastStatus` / breaker 正交，
+  复合状态在前端 Business 层计算。
+
 ## 健康检查与指标
 
 - `GET /api/health`：数据库能 `select 1` 时 200 `{ ok: true, db: "ok" }`，不能时

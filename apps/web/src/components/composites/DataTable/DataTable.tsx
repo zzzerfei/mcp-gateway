@@ -25,6 +25,7 @@ import { cn } from "../../../lib/cn.ts";
 import { EmptyState } from "../EmptyState/EmptyState.tsx";
 import { ErrorBanner } from "../ErrorBanner/ErrorBanner.tsx";
 import { Skeleton } from "../Skeleton/Skeleton.tsx";
+import type { StatusDotStatus } from "../../basics/StatusDot/StatusDot.tsx";
 
 export interface DataTableColumn<T> {
   id: string;
@@ -59,6 +60,8 @@ export interface DataTablePagination {
 export interface DataTableRowState {
   selected?: boolean;
   alert?: boolean;
+  /** V2 signal rail; the status word still appears in a cell. */
+  signal?: StatusDotStatus;
 }
 
 export interface DataTableProps<T> {
@@ -154,7 +157,12 @@ export function DataTable<T>({
                   const state = rowProps?.(row);
 
                   return (
-                    <TableRow key={rowKey(row)} selected={state?.selected} alert={state?.alert}>
+                    <TableRow
+                      key={rowKey(row)}
+                      selected={state?.selected}
+                      alert={state?.alert}
+                      signal={state?.signal}
+                    >
                       {columns.map((column) => (
                         <TableCell
                           key={column.id}

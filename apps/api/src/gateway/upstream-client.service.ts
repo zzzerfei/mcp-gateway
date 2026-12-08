@@ -4,6 +4,7 @@ import {
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
+import { isReservedUpstreamHeader } from "@app/shared";
 import { decryptJson } from "../auth/crypto.ts";
 import { ErrorCode, GatewayToolError } from "../common/errors.ts";
 import { type AppConfig, CONFIG } from "../config.ts";
@@ -16,14 +17,19 @@ const CLIENT_NAME = "mcp-gateway";
 const CLIENT_VERSION = "2.0.0";
 const CONNECT_TIMEOUT_MS = 15_000;
 
-// The transport owns these headers. Letting a configured upstream override
-// them would break the MCP handshake or session routing.
-const RESERVED_HEADERS = new Set(["accept", "content-type", "mcp-session-id", "host"]);
-
+// Legacy rows may still carry transport-owned headers from before they were
+// rejected at the schema. The list itself lives in @app/shared (AC-21), so a
+// new transport header is added in exactly one place.
 function sanitizeHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).filter(([key]) => !RESERVED_HEADERS.has(key.toLowerCase())),
+    Object.entries(headers).filter(([key]) => !isReservedUpstreamHeader(key)),
   );
+}
+
+/** The MCP JSON-RPC "method not found" code, used for the ping→tools/list probe fallback. */
+export function isMethodNotFound(error: unknown): boolean {
+  if ((error as { code?: unknown })?.code === -32601) return true;
+  return error instanceof Error && /method not found/i.test(error.message);
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -109,6 +115,27 @@ export class UpstreamClientService implements OnModuleDestroy {
     return client;
   }
 
+  private async collectTools(client: Client): Promise<ToolDef[]> {
+    const tools: ToolDef[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await withTimeout(
+        client.listTools(cursor ? { cursor } : undefined),
+        CONNECT_TIMEOUT_MS,
+      );
+      tools.push(
+        ...page.tools.map((tool) => ({
+          name: tool.name,
+          title: tool.title ?? "",
+          description: tool.description ?? "",
+          inputSchema: tool.inputSchema,
+        })),
+      );
+      cursor = page.nextCursor;
+    } while (cursor);
+    return tools;
+  }
+
   /** Registration/refresh path: a transient client, closed after listing. */
   async listTools(url: string, headers: Record<string, string> = {}): Promise<ToolDef[]> {
     const client = await withTimeout(
@@ -116,27 +143,23 @@ export class UpstreamClientService implements OnModuleDestroy {
       CONNECT_TIMEOUT_MS,
     );
     try {
-      const tools: ToolDef[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await withTimeout(
-          client.listTools(cursor ? { cursor } : undefined),
-          CONNECT_TIMEOUT_MS,
-        );
-        tools.push(
-          ...page.tools.map((tool) => ({
-            name: tool.name,
-            title: tool.title ?? "",
-            description: tool.description ?? "",
-            inputSchema: tool.inputSchema,
-          })),
-        );
-        cursor = page.nextCursor;
-      } while (cursor);
-      return tools;
+      return await this.collectTools(client);
     } finally {
       await client.close().catch(() => {});
     }
+  }
+
+  /**
+   * Probe fallback: list through the reusable per-upstream client so a stored
+   * auth token is injected the same way tool calls get it.
+   */
+  async listToolsFor(record: UpstreamRecord): Promise<ToolDef[]> {
+    return this.collectTools(await this.ensureClient(record));
+  }
+
+  /** Decrypted, transport-sanitized stored headers; used when editing keeps them. */
+  async storedHeaders(name: string): Promise<Record<string, string>> {
+    return this.headersFor(name);
   }
 
   private async ensureClient(record: UpstreamRecord): Promise<Client> {

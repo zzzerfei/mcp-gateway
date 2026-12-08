@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -12,23 +13,32 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
-import { ApiTags } from "@nestjs/swagger";
-import { encryptJson } from "../auth/crypto.ts";
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from "@nestjs/swagger";
 import { RequireCapability, RolesGuard } from "../auth/authorization.ts";
 import { CurrentUser } from "../auth/decorators.ts";
 import { JwtGuard } from "../auth/guards.ts";
 import type { TokenPayload } from "../auth/auth.service.ts";
 import { RbacService } from "../auth/rbac.service.ts";
-import { ErrorCode, GatewayToolError } from "../common/errors.ts";
-import { type AppConfig, CONFIG } from "../config.ts";
+import type { ServiceResult } from "../common/errors.ts";
 import type { UpstreamRecord } from "../domain.ts";
-import { ToolRegistryService, type ToolDef } from "../gateway/registry.service.ts";
-import { UpstreamClientService } from "../gateway/upstream-client.service.ts";
+import { ToolRegistryService } from "../gateway/registry.service.ts";
+import {
+  type RegisterUpstreamResult,
+  type TestUpstreamResult,
+  UpstreamAdminService,
+} from "../gateway/upstream-admin.service.ts";
 import { ChangeLogService } from "../governance/change-log.service.ts";
 import type { GovernanceState } from "../governance/state.ts";
 import { GOVERNANCE_STATE } from "../governance/tokens.ts";
-import { RegistryRepository } from "../repositories/registry-repository.ts";
-import type { OverrideToolDto, PreviewRulesDto, RegisterUpstreamDto } from "../schemas/admin.ts";
+import {
+  OverrideToolDto,
+  PreviewRulesDto,
+  RegisterUpstreamDto,
+  RegisterUpstreamResultDto,
+  TestUpstreamDto,
+  TestUpstreamResultDto,
+  UpstreamSummaryDto,
+} from "../schemas/admin.ts";
 
 const LIST_CHANGED = { jsonrpc: "2.0", method: "notifications/tools/list_changed" };
 
@@ -37,12 +47,10 @@ const LIST_CHANGED = { jsonrpc: "2.0", method: "notifications/tools/list_changed
 @Controller("api")
 export class AdminController {
   constructor(
-    private readonly registryRepo: RegistryRepository,
     private readonly registry: ToolRegistryService,
     private readonly rbac: RbacService,
     private readonly changes: ChangeLogService,
-    private readonly upstreamClient: UpstreamClientService,
-    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly upstreamAdmin: UpstreamAdminService,
     @Inject(GOVERNANCE_STATE) private readonly state: GovernanceState,
   ) {}
 
@@ -88,51 +96,45 @@ export class AdminController {
 
   @Get("upstreams")
   @RequireCapability("upstreams:read")
+  @ApiOkResponse({
+    type: UpstreamSummaryDto,
+    isArray: true,
+    description: "上游读模型：健康三轴中的 lastStatus / lastError / lastCheckedAt 与 hasHeaders",
+  })
   upstreams(): Promise<UpstreamRecord[]> {
-    return this.registryRepo.listUpstreams();
+    return this.upstreamAdmin.list();
   }
 
   @Post("upstreams")
   @RequireCapability("upstreams:write")
   @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: RegisterUpstreamResultDto, description: "注册或编辑上游并同步工具" })
   async register(
     @Body() dto: RegisterUpstreamDto,
     @CurrentUser() user: TokenPayload,
-  ): Promise<{ name: string; tools: number }> {
-    let tools: ToolDef[];
-    try {
-      tools = await this.upstreamClient.listTools(dto.url, dto.headers ?? {});
-    } catch (error) {
-      if (error instanceof GatewayToolError && error.code === ErrorCode.FORBIDDEN) {
-        throw new ForbiddenException(error.safeMessage);
-      }
-      throw new BadGatewayException("上游不可达或响应非法");
-    }
-
-    // undefined keeps existing headers; an explicit empty object clears them.
-    const headersEnc =
-      dto.headers === undefined
-        ? undefined
-        : Object.keys(dto.headers).length > 0
-          ? encryptJson(this.config.encryptionSecret, dto.headers)
-          : null;
-
-    await this.registryRepo.upsertUpstream(dto.name, dto.url, dto.sensitivity, headersEnc);
-    await this.upstreamClient.closeUpstream(dto.name);
-    await this.registry.refreshUpstream(dto.name, tools, dto.sensitivity);
-    await this.changes.record({
-      ts: Date.now(),
-      actor: user.email,
-      actorIp: "",
-      targetType: "upstream",
-      targetId: dto.name,
-      action: "create",
-      before: null,
-      after: { name: dto.name, url: dto.url, tools: tools.length },
-      diffSummary: `register ${dto.name}`,
-    });
+  ): Promise<RegisterUpstreamResult> {
+    const result = await this.upstreamAdmin.register(
+      { name: dto.name, url: dto.url, sensitivity: dto.sensitivity, headers: dto.headers },
+      user.email,
+    );
+    if (!result.ok) throw upstreamFailure(result, "上游不可达或响应非法");
     this.state.broadcast("message", LIST_CHANGED);
-    return { name: dto.name, tools: tools.length };
+    return result.value;
+  }
+
+  /** Validates a candidate upstream without replacing the snapshot or logging a change. */
+  @Post("upstreams/test")
+  @RequireCapability("upstreams:write")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: TestUpstreamResultDto, description: "测试连接：工具数与耗时" })
+  async testConnection(@Body() dto: TestUpstreamDto): Promise<TestUpstreamResult> {
+    const result = await this.upstreamAdmin.testConnection({
+      name: dto.name,
+      url: dto.url,
+      headers: dto.headers,
+    });
+    if (!result.ok) throw upstreamFailure(result, "上游不可达或响应非法");
+    return result.value;
   }
 
   @Delete("upstreams/:name")
@@ -142,23 +144,22 @@ export class AdminController {
     @Param("name") name: string,
     @CurrentUser() user: TokenPayload,
   ): Promise<{ ok: boolean }> {
-    const existing = await this.registryRepo.upstreamByName(name);
-    if (!existing) return { ok: false };
-    await this.registryRepo.setUpstreamEnabled(name, false);
-    await this.registry.removeUpstream(name);
-    await this.upstreamClient.closeUpstream(name);
-    await this.changes.record({
-      ts: Date.now(),
-      actor: user.email,
-      actorIp: "",
-      targetType: "upstream",
-      targetId: name,
-      action: "disable",
-      before: existing,
-      after: { ...existing, enabled: false },
-      diffSummary: `disable ${name}`,
-    });
-    this.state.broadcast("message", LIST_CHANGED);
-    return { ok: true };
+    const result = await this.upstreamAdmin.disable(name, user.email);
+    if (result.ok) this.state.broadcast("message", LIST_CHANGED);
+    return { ok: result.ok };
   }
+}
+
+/** The controller is the only layer that turns a service reason into a status. */
+function upstreamFailure(
+  result: Extract<ServiceResult<unknown>, { ok: false }>,
+  unavailableText: string,
+): Error {
+  if (result.reason === "forbidden") {
+    return new ForbiddenException(result.message ?? "出站地址被拒绝");
+  }
+  if (result.reason === "invalid") {
+    return new BadRequestException(result.message ?? "配置不合法");
+  }
+  return new BadGatewayException(unavailableText);
 }

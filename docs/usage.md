@@ -264,6 +264,94 @@ claude
 > 旧库里 `demo` 角色如果还只能看到 `wiki__search`，说明 seed 规则是旧版；
 > 重跑一次 `DEMO_MODE=1 pnpm db:seed` 即可更新（seed 会重建该角色的规则）。
 
+## 8. 接真实上游（官方 SDK 客户端）
+
+> 这一节讲「网关 → 上游 MCP Server」；「agent → 网关」见第 4 节。
+
+网关的上游客户端现在用官方 `@modelcontextprotocol/sdk` 的 `Client` +
+`StreamableHTTPClientTransport`，所以能处理真实上游要求的东西：
+
+- `initialize` 握手与 `Mcp-Session-Id`；
+- 上游鉴权头（加密存 `upstreams.headers_enc`，调用时解密注入）；
+- `Accept: application/json, text/event-stream` 与 SSE 响应；
+- session 过期/上游重启时重建一次；
+- 每次请求仍过网关的 SSRF 检查，redirect 关闭。
+
+### 8.1 注册公开上游（以 Microsoft Learn 为例）
+
+公开、无鉴权的上游不需要 `headers`，控制台 Upstreams 页填 name/url 即可；
+也可以直接调管理 API（需要 owner/admin 会话）：
+
+```json
+POST /api/upstreams
+{
+  "name": "mslearn",
+  "url": "https://learn.microsoft.com/api/mcp",
+  "sensitivity": "normal"
+}
+```
+
+成功后返回 `{ "name": "mslearn", "tools": 3 }`，工具会以
+`mslearn__microsoft_docs_search`、`mslearn__microsoft_code_sample_search`、
+`mslearn__microsoft_docs_fetch` 出现在 Tools 页。
+
+### 8.2 注册带鉴权的上游
+
+在注册体里加 `headers`（只写字段，不会回显）：
+
+```json
+{
+  "name": "internal-crm",
+  "url": "https://crm.example.com/mcp",
+  "sensitivity": "high",
+  "headers": { "Authorization": "Bearer <上游自己的 token>" }
+}
+```
+
+`GET /api/upstreams` 只返回 `hasHeaders: true/false`，不会返回明文；
+`headers` 用 `ENCRYPTION_SECRET` 加密后存库，轮换这个 secret 会让旧 headers 无法解密。
+
+> 管理台的 Upstreams 表单已支持 headers 编辑与「测试连接」。编辑已存凭据时可选
+> 「保持不变 / 替换 / 清除」；如果修改后的 URL 换了 protocol、host 或 port，
+> 「保持不变」会被禁用，必须重填或清除。测试连接只验证，不写入工具快照。
+
+### 8.3 agent 侧接入 stage
+
+第 4 节的 `.mcp.json` 换成 stage 地址即可：
+
+```json
+{
+  "mcpServers": {
+    "mgw-stage": {
+      "type": "http",
+      "url": "https://mgw-stage.121-89-95-174.sslip.io/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_GATEWAY_KEY}" }
+    }
+  }
+}
+```
+
+```bash
+export MCP_GATEWAY_KEY=mgw_live_...   # 网关签发的数据面 Key，不是上游 token
+claude
+```
+
+Key 的 `toolRole` 决定能看到哪些工具：`restricted` 只放行 `crm__customer.*`；
+要调 `mslearn__*` 需要用 admin 角色，或在 Permissions 页给该角色加 `mslearn__*`。
+agent 永远看不到上游 token。
+
+### 8.4 stage 实测结果与已知限制
+
+- Microsoft Learn 注册成功，3 个工具；`mslearn__microsoft_docs_search`
+  通过网关返回真实文档结果，审计 `resultOk: true`、`upstream: mslearn`。
+- Cloudflare Docs 对裸 POST 返回 406（缺 `Accept`）；官方 SDK 直连能列出工具，
+  因为它会自动带 `Accept: application/json, text/event-stream`。
+- DeepWiki 从 stage **宿主**可访问，但 API 容器内 `ETIMEDOUT`；这是容器网络路径问题，
+  不是网关协议问题。
+- stage 的 seed 上游（crm/wiki/finance）仍指向 `127.0.0.1:8788`，且
+  `outbound.allowPrivateCidrs=[]`，所以这三个工具的 `tools/call` 仍会
+  `UPSTREAM_ERROR`；接真实上游不受影响。
+
 ## 延伸阅读
 
 - [backend-architecture.md](../.agents/skills/project-guide/backend-architecture.md) —— 四层与治理链；
