@@ -39,3 +39,13 @@ design-refs/
 
 # Worktrees created by the worktree-manager skill.
 /worktree
+
+# Local agent/tooling artifacts (not part of the project).
+__pycache__/
+*.pyc
+.codebuddy/
+_tmp_*
+
+# Disposable Postgres clusters and the URL file written by test global setup.
+apps/api/.pgdata/
+apps/api/test/.pg-url
