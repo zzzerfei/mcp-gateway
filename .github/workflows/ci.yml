@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, typecheck, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install PostgreSQL
+        # The API and E2E suites start a disposable cluster with initdb/pg_ctl
+        # (see apps/api/test/global-setup.ts and tests/e2e/postgres.ts).
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          PG_BIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          echo "$PG_BIN" >> "$GITHUB_PATH"
+          "$PG_BIN/initdb" --version
+          "$PG_BIN/pg_ctl" --version
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Design tokens drift
+        run: pnpm tokens:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit, service and API tests
+        run: pnpm test
+
+      - name: Storybook interaction tests
+        run: pnpm test:stories
+
+      - name: E2E regression
+        run: pnpm e2e:regression
