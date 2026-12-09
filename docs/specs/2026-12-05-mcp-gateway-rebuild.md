@@ -290,7 +290,7 @@ Agent / LLM 直接对接企业内部工具时，有五个绕不开的问题：�
 
 ## 补充说明
 
-- 旧 spec `docs/specs/mcp-gateway-rebuild/spec.md`（2026-11-30）基于 SQLite + 单令牌 + 56 卡，与本 spec 冲突，以本 spec 为准。
+- 旧 spec `docs/legacy/mcp-gateway-rebuild/spec.md`（2026-11-30）基于 SQLite + 单令牌 + 56 卡，与本 spec 冲突，以本 spec 为准。
 - 关键风险：NestJS 下保持「文档即契约」需要额外约束力（Swagger 装饰器可能与 Zod schema 漂移），契约测试是必须项而非可选项。
 - 关键风险：进程内状态无法多实例；`GovernanceState` 接口是后续扩展的唯一接缝，写实现时不要绕过它直接访问 Map。
 - 执行状态：B1/B2/B3a 已完成；B3b/B3c/B4/B5 待执行。路径判定（整体 A）、接缝方案（模板五层适配 NestJS）已确认。
